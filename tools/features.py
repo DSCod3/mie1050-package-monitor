@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""
+MIE1050 project - event detection and feature extraction on the laptop (Group 9)
+
+Turns one recording from capture.py into one row per detected handling event, matches each
+event to the label typed after it, and writes a feature table for training the decision tree.
+The same logic is ported to package_core.h on the board on Dec 7, so keep it simple.
+
+Usage
+  python tools/features.py data/S1_camilo.csv                 # writes data/S1_camilo_features.csv
+  python tools/features.py data/S1_camilo.csv --plot          # also data/S1_camilo_events.png
+  python tools/features.py data/S1_*.csv data/S2_*.csv        # several files at once
+
+Detector (per sample, 100 Hz)
+  The box is ARMED once it has been still for 2 s. Then a sample is ACTIVE when
+    | |a| - g0 | > ACC_THR            (handling, impact, free fall)  or
+    angle(a, rest gravity) > TILT_THR (tipped, even if done slowly)   or
+    |light - light0| > LIGHT_THR      (lid off, light leak, shadow)
+  where g0 and light0 are the running rest levels learned while idle.
+  Active samples closer than MERGE_S are one event. An event ends after END_QUIET_S of quiet.
+  Events shorter than MIN_EVENT_S are dropped as noise.
+
+Features per event (sound_ratio is kept for when a working microphone is added, and is ~1 now)
+  freefall_s    longest run with |a| < 0.35 g, in seconds
+  drop_cm       height implied by that free fall, h = g t^2 / 2
+  peak_g        largest |a|
+  tilt_deg      angle between the gravity vector before the event and after it
+  tilt_max_deg  largest angle away from the pre-event gravity vector while the box is momentarily
+                static (0.3 s window, |a| within 0.15 g of 1 g), so a tip and return inside one
+                event still scores high, while shaking does not
+  motion_rms_g  RMS of (|a| - g0) during the event
+  duration_s    event length
+  light_rise    highest light during the event minus light0 (counts)
+  light_fall    light0 minus lowest light during the event (counts)
+  sound_ratio   loudest mic_pp in the event / quiet mic level before it
+
+Labels: each typed label is given to the last event that ended before it was typed (and after the
+previous label). 'x' discards the event it follows. Unlabelled events are kept with label '' so you
+can see what the detector caught, and dropped at training time.
+
+Needs: pip install numpy pandas matplotlib
+"""
+import argparse, sys
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+FS = 100.0
+ACC_THR = 0.06        # g away from rest
+LIGHT_THR = 25        # counts away from rest (sealed-box noise is about 2)
+TILT_THR = 20.0       # degrees away from the rest orientation (catches slow tips where |a| stays near 1 g)
+ARM_S = 2.0           # still time needed before the detector starts
+MERGE_S = 1.0         # active stretches closer than this are one event
+END_QUIET_S = 1.0     # quiet time that ends an event
+MIN_EVENT_S = 0.05
+PRE_S = 0.5           # window before an event used for gravity / light / mic baselines
+FREEFALL_G = 0.35
+G = 9.81
+
+CLASS = {"carry": "NORMAL", "setdown": "NORMAL", "stairs": "NORMAL", "clap": "NORMAL", "bright": "NORMAL", "hold": "NORMAL",
+         "drop10": "DROP", "drop20": "DROP", "drop30": "DROP", "dropedge": "DROP",
+         "tipside": "TIP", "tipflip": "TIP", "open": "OPEN", "openquiet": "OPEN"}
+
+
+def load(path):
+    d = pd.read_csv(path)
+    d["t"] = (d["time_ms"] - d["time_ms"].iloc[0]) / 1000.0
+    d["amag"] = np.sqrt(d.ax_g ** 2 + d.ay_g ** 2 + d.az_g ** 2)
+    return d
+
+
+def longest_run(mask):
+    best = cur = 0
+    for m in mask:
+        cur = cur + 1 if m else 0
+        best = max(best, cur)
+    return best
+
+
+def detect(d):
+    """Return a list of (i0, i1) sample index pairs, inclusive, one per event."""
+    a = d["amag"].to_numpy(); L = d["light"].to_numpy(dtype=float)
+    V = d[["ax_g", "ay_g", "az_g"]].to_numpy()
+    n = len(d); arm_n = int(ARM_S * FS)
+    gv = np.median(V[:arm_n], axis=0); vs = gv.copy()   # rest gravity vector, smoothed current vector
+    cos_thr = np.cos(np.radians(TILT_THR))
+    # rest levels: slow running averages that only update while the box is quiet
+    g0 = np.median(a[:arm_n]); l0 = np.median(L[:arm_n])
+    active = np.zeros(n, bool); g0s = np.empty(n); l0s = np.empty(n)
+    still = 0; armed = False
+    for i in range(n):
+        g0s[i], l0s[i] = g0, l0
+        vs += 0.1 * (V[i] - vs)
+        tilted = (vs @ gv) / (np.linalg.norm(vs) * np.linalg.norm(gv) + 1e-9) < cos_thr
+        act = abs(a[i] - g0) > ACC_THR or abs(L[i] - l0) > LIGHT_THR or tilted
+        if not armed:
+            still = still + 1 if not act else 0
+            if still >= arm_n:
+                armed = True
+            g0 += 0.02 * (a[i] - g0); l0 += 0.02 * (L[i] - l0); gv += 0.02 * (V[i] - gv)
+            continue
+        active[i] = act
+        if not act:
+            g0 += 0.002 * (a[i] - g0); l0 += 0.002 * (L[i] - l0); gv += 0.002 * (V[i] - gv)
+    events, i = [], 0
+    merge_n, quiet_n = int(MERGE_S * FS), int(END_QUIET_S * FS)
+    idx = np.flatnonzero(active)
+    if len(idx) == 0:
+        return [], g0s, l0s
+    start = prev = idx[0]
+    for k in idx[1:]:
+        if k - prev > max(merge_n, quiet_n):
+            events.append((start, prev)); start = k
+        prev = k
+    events.append((start, prev))
+    events = [(s, e) for s, e in events if (e - s + 1) / FS >= MIN_EVENT_S]
+    return events, g0s, l0s
+
+
+def features(d, ev, g0s, l0s):
+    rows = []
+    pre_n = int(PRE_S * FS)
+    for k, (s, e) in enumerate(ev):
+        seg = d.iloc[s:e + 1]
+        p0 = max(0, s - pre_n); before = d.iloc[p0:s] if s > p0 else d.iloc[s:s + 1]
+        q1 = min(len(d), e + 1 + pre_n); after = d.iloc[e + 1:q1] if q1 > e + 1 else d.iloc[e:e + 1]
+        gb = before[["ax_g", "ay_g", "az_g"]].mean().to_numpy(); ga = after[["ax_g", "ay_g", "az_g"]].mean().to_numpy()
+        cosang = np.clip(gb @ ga / (np.linalg.norm(gb) * np.linalg.norm(ga) + 1e-9), -1, 1)
+        g0, l0 = g0s[s], l0s[s]
+        ff = longest_run((seg["amag"] < FREEFALL_G).to_numpy()) / FS
+        win = d.iloc[s:q1][["ax_g", "ay_g", "az_g", "amag"]].rolling(30, min_periods=10)
+        mean = win.mean(); sd = d.iloc[s:q1]["amag"].rolling(30, min_periods=10).std()
+        vec = mean[["ax_g", "ay_g", "az_g"]].to_numpy(); nv = np.linalg.norm(vec, axis=1)
+        static = (np.abs(nv - 1.0) < 0.15) & (sd.to_numpy() < 0.05)
+        if static.any():
+            c = (vec[static] @ gb) / (nv[static] * np.linalg.norm(gb) + 1e-9)
+            tilt_max = float(np.degrees(np.arccos(np.clip(c, -1, 1))).max())
+        else:
+            tilt_max = 0.0
+        quiet_mic = max(before["mic_pp"].mean(), 1.0)
+        rows.append(dict(event=k + 1, t_start=round(seg["t"].iloc[0], 2), t_end=round(seg["t"].iloc[-1], 2),
+                         board_end_ms=int(seg["time_ms"].iloc[-1]),
+                         freefall_s=round(ff, 3), drop_cm=round(0.5 * G * ff ** 2 * 100, 1),
+                         peak_g=round(seg["amag"].max(), 3), tilt_deg=round(np.degrees(np.arccos(cosang)), 1), tilt_max_deg=round(tilt_max, 1),
+                         motion_rms_g=round(np.sqrt(np.mean((seg["amag"] - g0) ** 2)), 4),
+                         duration_s=round((e - s + 1) / FS, 2),
+                         light_rise=round(max(seg["light"].max() - l0, 0.0), 1), light_fall=round(max(l0 - seg["light"].min(), 0.0), 1),
+                         sound_ratio=round(seg["mic_pp"].max() / quiet_mic, 2)))
+    return pd.DataFrame(rows)
+
+
+def attach_labels(f, events_path):
+    f["label"] = ""; f["cls"] = ""
+    if not events_path.exists() or f.empty:
+        return f, []
+    lab = pd.read_csv(events_path)
+    notes, used = [], set()
+    for _, r in lab.iterrows():
+        text = str(r["label"]).strip(); word = text.split()[0].lower() if text else ""
+        cand = f[(f["board_end_ms"] <= r["board_time_ms"]) & (~f.index.isin(used))]
+        if cand.empty:
+            notes.append(f"label '{text}' at {r['board_time_ms']} ms has no detected event before it"); continue
+        j = cand.index[-1]; used.add(j)
+        if word == "x":
+            f.loc[j, "label"] = "DISCARD"; continue
+        f.loc[j, "label"] = word; f.loc[j, "cls"] = CLASS.get(word, "BLIND" if word.isdigit() else "?")
+    return f, notes
+
+
+def plot(d, ev, f, out):
+    import matplotlib; matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(2, 1, figsize=(13, 5.5), sharex=True)
+    ax[0].plot(d.t, d.amag, lw=0.6, color="#1f5fa8"); ax[0].set_ylabel("|a| (g)")
+    ax[1].plot(d.t, d.light, lw=0.8, color="#b7791f"); ax[1].set_ylabel("light (counts)"); ax[1].set_xlabel("time (s)")
+    for (s, e), (_, r) in zip(ev, f.iterrows()):
+        for k in ax:
+            k.axvspan(d.t.iloc[s], d.t.iloc[e], color="#2e7d32", alpha=0.15)
+        ax[0].text(d.t.iloc[s], ax[0].get_ylim()[1] * 0.95, f"{r['event']} {r['label']}", fontsize=7, va="top")
+    ax[0].set_title(f"{out.stem}: detected events shaded, label shown after the event number")
+    fig.tight_layout(); fig.savefig(out, dpi=110)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Detect events and extract features from capture.py recordings")
+    ap.add_argument("files", nargs="+"); ap.add_argument("--plot", action="store_true")
+    a = ap.parse_args()
+    for p in a.files:
+        path = Path(p)
+        if path.name.endswith(("_events.csv", "_features.csv")) or path.name == "trial_log.csv":
+            continue
+        d = load(path)
+        ev, g0s, l0s = detect(d)
+        f = features(d, ev, g0s, l0s)
+        f, notes = attach_labels(f, path.with_name(path.stem + "_events.csv"))
+        out = path.with_name(path.stem + "_features.csv"); f.to_csv(out, index=False)
+        print(f"\n{path.name}: {len(d)} rows, {d.t.iloc[-1]:.1f} s, {len(f)} events -> {out.name}")
+        if not f.empty:
+            cols = ["event", "t_start", "t_end", "label", "freefall_s", "drop_cm", "peak_g", "tilt_deg", "tilt_max_deg", "motion_rms_g", "duration_s", "light_rise", "light_fall"]
+            print(f[cols].to_string(index=False))
+            labelled = f[f.label.ne("") & f.label.ne("DISCARD")]
+            print(f"labelled {len(labelled)}, unlabelled {int((f.label == '').sum())}, discarded {int((f.label == 'DISCARD').sum())}")
+            if len(labelled):
+                print("per class:", labelled.cls.value_counts().to_dict())
+        for n in notes:
+            print("  NOTE:", n)
+        if a.plot:
+            png = path.with_name(path.stem + "_events.png"); plot(d, ev, f, png); print("  figure:", png.name)
+
+
+if __name__ == "__main__":
+    main()

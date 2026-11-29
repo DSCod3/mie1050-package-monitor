@@ -35,13 +35,19 @@
         print and one display update. RUN THIS ONCE AFTER FLASHING. The sum must stay well under 10 ms.
     l   display updates on / off
     g   cycle the ADC gain (1x, 2x, 4x). Use it if mic_pp barely moves when you clap.
+    c   channel scan: for 5 s, reads all four ADS1015 channels as fast as it can and prints the
+        min, max and mean of each. Clap, cover the light sensor or tap a new mic during the scan to
+        see which channel moves. Logging pauses during the scan.
+    m   move the microphone to the next ADS1015 channel (skips the light channel). Use it after
+        the scan shows where an external microphone is wired. The choice is not saved on reset.
 
   Recording rule: seal the box, put it down, keep it still for the first 2 s of every recording.
 
   Libraries: SparkFun BMA400, Adafruit ADS1X15, Adafruit ST7735 and ST7789, Adafruit GFX.
   Serial baud: 115200.
 
-  NOT YET RUN ON THE BOARD (written Nov 28). First flash: check the '#' start-up lines and key 'b'.
+  Ran on the board Nov 29: 100.0 Hz with 0 late rows, accelerometer and light OK, on-board mic (ch 0) flat.
+  Keys 'c' and 'm' were added Nov 29 and have not been run on the board yet.
 */
 
 #include <Wire.h>
@@ -63,8 +69,9 @@ const int LCD_EVERY_N_SAMPLES = 100;            // one redraw per second, only i
 const uint32_t I2C_CLOCK_HZ = 400000;
 const bool LCD_ON_AT_START = false;             // a redraw takes about 50 ms, so it is off while recording
 
-// ADS1015 channels (UoT-MIE1050 Pinout sheet)
-const uint8_t ADC_CH_MIC = 0;
+// ADS1015 channels (UoT-MIE1050 Pinout sheet). The on-board mic (ch 0) was found dead on Nov 29.
+// If an external mic module is wired to another channel, change this or press 'm' while logging.
+uint8_t ADC_CH_MIC = 0;
 const uint8_t ADC_CH_LIGHT = 2;
 #define ADS_ADDR 0x48
 
@@ -198,6 +205,35 @@ void rateCheck() {
 }
 
 // ---------------------------------------------------------------------------
+// Channel scan (key 'c')
+// ---------------------------------------------------------------------------
+
+void channelScan() {
+  if (!adsConnected) { Serial.println("# channel scan: ADS1015 not detected"); return; }
+  Serial.println("# CHANNEL SCAN start, 5 s (logging paused). Clap / cover the light sensor / tap the mic now.");
+  int16_t lo[4], hi[4]; long sum[4] = {0, 0, 0, 0}; long n = 0;
+  for (int ch = 0; ch < 4; ch++) { lo[ch] = 32767; hi[ch] = -32768; }
+  const unsigned long t0 = millis();
+  while (millis() - t0 < 5000) {
+    for (int ch = 0; ch < 4; ch++) {
+      const int16_t v = ads.readADC_SingleEnded(ch);
+      if (v < lo[ch]) lo[ch] = v;
+      if (v > hi[ch]) hi[ch] = v;
+      sum[ch] += v;
+    }
+    n++;
+  }
+  for (int ch = 0; ch < 4; ch++) {
+    Serial.printf("# ch %d: min %d  max %d  mean %ld  span %d%s%s\n", ch, lo[ch], hi[ch], sum[ch] / n, hi[ch] - lo[ch],
+                  ch == ADC_CH_MIC ? "  <- mic" : "", ch == ADC_CH_LIGHT ? "  <- light" : "");
+  }
+  Serial.printf("# CHANNEL SCAN end (%ld passes, gain %s). A working mic shows a span of tens of counts or more on a clap.\n",
+                n, GAIN_NAMES[gainIndex]);
+  nextSampleUs = micros() + SAMPLE_PERIOD_US;
+  lastSampleUs = micros();
+}
+
+// ---------------------------------------------------------------------------
 // Setup
 // ---------------------------------------------------------------------------
 
@@ -261,7 +297,7 @@ void setup() {
                 SAMPLE_PERIOD_US, MIC_BURST, LIGHT_EVERY_N, (unsigned long)I2C_CLOCK_HZ);
   Serial.printf("# accel: +/-16 g, ODR 200 Hz, filter 0.24 x ODR (48 Hz), OSR 3. adc: gain %s, 3300 SPS, mic ch %d, light ch %d\n",
                 GAIN_NAMES[gainIndex], ADC_CH_MIC, ADC_CH_LIGHT);
-  Serial.println("# keys: b = rate check, l = display on/off, g = ADC gain. Keep the box still for the first 2 s.");
+  Serial.println("# keys: b = rate check, l = display on/off, g = ADC gain, c = channel scan, m = next mic channel. Keep the box still for the first 2 s.");
   Serial.println("time_ms,dt_us,ax_g,ay_g,az_g,light,light_seq,mic_raw,mic_pp");
 
   lastSampleUs = micros();
@@ -276,6 +312,11 @@ void loop() {
   if (Serial.available()) {
     const char c = Serial.read();
     if (c == 'b') rateCheck();
+    if (c == 'c') channelScan();
+    if (c == 'm') {
+      do { ADC_CH_MIC = (ADC_CH_MIC + 1) % 4; } while (ADC_CH_MIC == ADC_CH_LIGHT);
+      Serial.printf("# mic channel now %d\n", ADC_CH_MIC);
+    }
     if (c == 'l') { lcdEnabled = !lcdEnabled; Serial.printf("# display updates %s\n", lcdEnabled ? "on" : "off"); }
     if (c == 'g' && adsConnected) {
       gainIndex = (gainIndex + 1) % 3;

@@ -9,7 +9,7 @@ Group 9, MIE1050 project. Print this page or keep it open beside the laptop.
 3. Put the box down and wait 2 s.
 4. The person at the laptop types the label and presses ENTER. Type `x` instead if the event went wrong, then repeat it.
 5. After any OPEN event, check that the lid is fully seated before the next event.
-6. Keep one elastic band around the box and over the lid for every event. An OPEN event includes taking the band off and putting it back.
+6. Keep the black tape on the lid exactly as it was for the leak check, and one elastic band around the box and over the lid for every event. An OPEN event includes taking the band off and putting it back.
 7. Drops are flat, onto the mat, 30 cm at most. Stop the session if the lid pops off twice or anything rattles loose.
 
 ## Labels
