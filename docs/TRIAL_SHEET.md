@@ -1,0 +1,96 @@
+# Trial sheet
+
+Group 9, MIE1050 project. Print this page or keep it open beside the laptop.
+
+## Rules for every event
+
+1. The box is sealed, on the table, and still for 2 s before the event starts.
+2. Do one event only.
+3. Put the box down and wait 2 s.
+4. The person at the laptop types the label and presses ENTER. Type `x` instead if the event went wrong, then repeat it.
+5. After any OPEN event, check that the lid is fully seated before the next event.
+6. Keep one elastic band around the box and over the lid for every event. An OPEN event includes taking the band off and putting it back.
+7. Drops are flat, onto the mat, 30 cm at most. Stop the session if the lid pops off twice or anything rattles loose.
+
+## Labels
+
+| Label | Class | What to do |
+|---|---|---|
+| `carry` | NORMAL | Pick up, walk about 10 steps at normal pace, put down gently. |
+| `setdown` | NORMAL | Lift about 20 cm and set down firmly on the table, the way a courier would. No free fall. |
+| `stairs` | NORMAL | Carry up or down one flight of stairs, put down gently. |
+| `clap` | NORMAL | Box stays on the table. Clap twice about 30 cm above it, or drop a book beside it. |
+| `bright` | NORMAL | Box stays closed. Shine a phone flashlight over the lid and the USB side for 3 s. |
+| `drop10` | DROP | Flat drop onto the mat from 10 cm (bottom of box to mat, measured with the tape on the wall). |
+| `drop20` | DROP | Flat drop onto the mat from 20 cm. |
+| `drop30` | DROP | Flat drop onto the mat from 30 cm. This is the highest drop allowed. |
+| `dropedge` | DROP | Drop from 20 cm so one bottom edge lands first. |
+| `tipside` | TIP | Tip the box onto a side face and leave it there for 3 s, then stand it back up. |
+| `tipflip` | TIP | Turn the box upside down, leave it for 3 s, then turn it back. |
+| `open` | OPEN | Box stays on the table. Lift the lid fully off for 3 s, put it back, press it down. |
+| `openquiet` | OPEN | Same, but lift the lid off as slowly and quietly as you can. |
+| `hold` | NORMAL | Nothing. Box sealed and untouched for 60 s. Used for the baselines. |
+
+Session totals: 25 NORMAL, 15 DROP, 10 TIP, 10 OPEN = 60 events. A session takes about 35 to 45 minutes.
+
+## Session 1, Sunday Nov 29 (`--test S1_<name>`)
+
+Start with one `hold` (60 s sealed and still). Then follow the order below. Tick each one off.
+
+| # | Label | Done | # | Label | Done | # | Label | Done |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `clap` |   | 21 | `clap` |   | 41 | `setdown` |   |
+| 2 | `drop20` |   | 22 | `bright` |   | 42 | `clap` |   |
+| 3 | `clap` |   | 23 | `dropedge` |   | 43 | `open` |   |
+| 4 | `tipside` |   | 24 | `stairs` |   | 44 | `carry` |   |
+| 5 | `setdown` |   | 25 | `bright` |   | 45 | `openquiet` |   |
+| 6 | `open` |   | 26 | `drop20` |   | 46 | `dropedge` |   |
+| 7 | `tipside` |   | 27 | `tipside` |   | 47 | `tipside` |   |
+| 8 | `open` |   | 28 | `carry` |   | 48 | `drop20` |   |
+| 9 | `drop10` |   | 29 | `openquiet` |   | 49 | `open` |   |
+| 10 | `tipflip` |   | 30 | `tipside` |   | 50 | `setdown` |   |
+| 11 | `setdown` |   | 31 | `carry` |   | 51 | `setdown` |   |
+| 12 | `stairs` |   | 32 | `carry` |   | 52 | `drop30` |   |
+| 13 | `tipflip` |   | 33 | `carry` |   | 53 | `drop20` |   |
+| 14 | `bright` |   | 34 | `carry` |   | 54 | `openquiet` |   |
+| 15 | `drop30` |   | 35 | `setdown` |   | 55 | `drop20` |   |
+| 16 | `stairs` |   | 36 | `tipside` |   | 56 | `tipflip` |   |
+| 17 | `tipflip` |   | 37 | `drop10` |   | 57 | `open` |   |
+| 18 | `drop10` |   | 38 | `carry` |   | 58 | `drop30` |   |
+| 19 | `stairs` |   | 39 | `drop30` |   | 59 | `open` |   |
+| 20 | `open` |   | 40 | `carry` |   | 60 | `drop10` |   |
+
+## Session 2, a different day, a different person handling the box (`--test S2_<name>`)
+
+Start with one `hold` (60 s sealed and still). Then follow the order below. Tick each one off.
+
+| # | Label | Done | # | Label | Done | # | Label | Done |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `carry` |   | 21 | `drop20` |   | 41 | `open` |   |
+| 2 | `tipflip` |   | 22 | `drop30` |   | 42 | `open` |   |
+| 3 | `tipside` |   | 23 | `stairs` |   | 43 | `stairs` |   |
+| 4 | `setdown` |   | 24 | `tipside` |   | 44 | `tipside` |   |
+| 5 | `carry` |   | 25 | `stairs` |   | 45 | `drop10` |   |
+| 6 | `clap` |   | 26 | `open` |   | 46 | `carry` |   |
+| 7 | `open` |   | 27 | `drop30` |   | 47 | `carry` |   |
+| 8 | `bright` |   | 28 | `drop20` |   | 48 | `carry` |   |
+| 9 | `stairs` |   | 29 | `open` |   | 49 | `drop10` |   |
+| 10 | `drop20` |   | 30 | `setdown` |   | 50 | `drop10` |   |
+| 11 | `openquiet` |   | 31 | `tipflip` |   | 51 | `openquiet` |   |
+| 12 | `tipflip` |   | 32 | `drop10` |   | 52 | `drop20` |   |
+| 13 | `dropedge` |   | 33 | `tipside` |   | 53 | `carry` |   |
+| 14 | `tipside` |   | 34 | `setdown` |   | 54 | `clap` |   |
+| 15 | `openquiet` |   | 35 | `tipside` |   | 55 | `open` |   |
+| 16 | `clap` |   | 36 | `setdown` |   | 56 | `open` |   |
+| 17 | `carry` |   | 37 | `tipflip` |   | 57 | `dropedge` |   |
+| 18 | `bright` |   | 38 | `drop30` |   | 58 | `bright` |   |
+| 19 | `setdown` |   | 39 | `clap` |   | 59 | `carry` |   |
+| 20 | `setdown` |   | 40 | `drop20` |   | 60 | `drop30` |   |
+
+## Blind session (`--test BLIND_1 --blind`)
+
+Twelve events, three per class, done after the classifier is frozen.
+
+1. The person handling the box writes their own order of 12 on paper (3 NORMAL, 3 DROP, 3 TIP, 3 OPEN, any sub-type) and does not show it.
+2. The person at the laptop types only the event number (1 to 12) after each event.
+3. Afterwards, copy the paper order into `data/blind_key_BLIND_1.csv` with columns `event,label`. Score the board's decisions against it.
