@@ -34,8 +34,11 @@ Features per event (sound_ratio is kept for when a working microphone is added, 
   light_fall    light0 minus lowest light during the event (counts)
   sound_ratio   loudest mic_pp in the event / quiet mic level before it
 
-Labels: each typed label is given to the last event that ended before it was typed (and after the
-previous label). 'x' discards the event it follows. Unlabelled events are kept with label '' so you
+Labels: each typed label is given to the last event that ended before it was typed and after the
+previous label was typed. If no event ended in that window (e.g. a gentle band step that was not
+detected), the label is not used and a NOTE is printed. If more than one event ended in the window,
+the label takes the last one and a NOTE is printed (check for a split event). 'x' discards the event
+it follows; type it after any movement that is not a trial event (walk back from the stairs). Unlabelled events are kept with label '' so you
 can see what the detector caught, and dropped at training time.
 
 Needs: pip install numpy pandas matplotlib
@@ -57,7 +60,7 @@ PRE_S = 0.5           # window before an event used for gravity / light / mic ba
 FREEFALL_G = 0.35
 G = 9.81
 
-CLASS = {"carry": "NORMAL", "setdown": "NORMAL", "stairs": "NORMAL", "clap": "NORMAL", "bright": "NORMAL", "hold": "NORMAL",
+CLASS = {"carry": "NORMAL", "setdown": "NORMAL", "stairs": "NORMAL", "clap": "NORMAL", "bright": "NORMAL", "hold": "NORMAL", "band": "NORMAL",
          "drop10": "DROP", "drop20": "DROP", "drop30": "DROP", "dropedge": "DROP",
          "tipside": "TIP", "tipflip": "TIP", "open": "OPEN", "openquiet": "OPEN"}
 
@@ -155,13 +158,20 @@ def attach_labels(f, events_path):
         return f, []
     lab = pd.read_csv(events_path)
     notes, used = [], set()
+    prev_ms = -np.inf                     # time of the previous valid label line: a label only looks after it
     for _, r in lab.iterrows():
         text = str(r["label"]).strip(); word = text.split()[0].lower() if text else ""
         if word != "x" and word not in CLASS and not word.isdigit():   # typo: capture.py rejected it, the retyped line follows
             notes.append(f"label '{text}' at {r['board_time_ms']} ms is not a known label, ignored"); continue
-        cand =f[(f["board_end_ms"] <= r["board_time_ms"]) & (~f.index.isin(used))]
+        t_ms = r["board_time_ms"]
+        cand = f[(f["board_end_ms"] <= t_ms) & (f["board_end_ms"] > prev_ms) & (~f.index.isin(used))]
+        prev_ms = t_ms
         if cand.empty:
-            notes.append(f"label '{text}' at {r['board_time_ms']} ms has no detected event before it"); continue
+            notes.append(f"label '{text}' at {t_ms} ms has no detected event since the previous label, not used"); continue
+        if len(cand) > 1:
+            skipped = ", ".join(str(e) for e in f.loc[cand.index[:-1], "event"])
+            notes.append(f"label '{text}' at {t_ms} ms: {len(cand)} events since the previous label, took the last; "
+                         f"event(s) {skipped} left unlabelled (split event or movement without an 'x'?)")
         j = cand.index[-1]; used.add(j)
         if word == "x":
             f.loc[j, "label"] = "DISCARD"; continue
