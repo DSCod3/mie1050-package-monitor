@@ -157,7 +157,9 @@ def attach_labels(f, events_path):
     notes, used = [], set()
     for _, r in lab.iterrows():
         text = str(r["label"]).strip(); word = text.split()[0].lower() if text else ""
-        cand = f[(f["board_end_ms"] <= r["board_time_ms"]) & (~f.index.isin(used))]
+        if word != "x" and word not in CLASS and not word.isdigit():   # typo: capture.py rejected it, the retyped line follows
+            notes.append(f"label '{text}' at {r['board_time_ms']} ms is not a known label, ignored"); continue
+        cand =f[(f["board_end_ms"] <= r["board_time_ms"]) & (~f.index.isin(used))]
         if cand.empty:
             notes.append(f"label '{text}' at {r['board_time_ms']} ms has no detected event before it"); continue
         j = cand.index[-1]; used.add(j)

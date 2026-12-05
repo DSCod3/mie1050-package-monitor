@@ -1,3 +1,7 @@
 test,file,samples,bad,late_rows,seconds,operator,room,box,mat,blind,labels,note,started
 BENCH_1,BENCH_1.csv,5997,1,0,60.2,Dhruv,session room,printed box draft A,table,0,0,,2026-11-29 11:38:14
 BENCH_2,BENCH_2.csv,4498,0,0,45.2,Dhruv,session room,printed box draft A,table,0,0,,2026-11-29 11:42:33
+LEAK_0_livingroom,LEAK_0_livingroom.csv,7336,0,0,73.7,Camilo,living room,draft A unshielded,table,0,3,"box not light-shielded, before black PLA",2026-12-01 22:40:05
+LEAK_0_bedroom,LEAK_0_bedroom.csv,5749,0,0,57.7,Camilo,"bedroom, low light",draft A unshielded,table,0,2,"box not light-shielded, no tape, no band, before black PLA",2026-12-01 23:00:05
+LEAK_1_bedroom,LEAK_1_bedroom.csv,5840,0,0,58.6,Camilo,"bedroom, low light","draft A unshielded, LED taped",table,0,2,"blue LED covered with black tape, walls still translucent, elastic band on lid",2026-12-02 13:33:04
+LEAK_1_livingroom,LEAK_1_livingroom.csv,6013,0,0,60.4,Camilo,"living room, daytime, window light","draft A unshielded, LED taped",table,0,2,"blue LED covered with black tape, walls still translucent, elastic band on lid, daylight (LEAK_0_livingroom was at night with lamps)",2026-12-02 13:59:12
