@@ -20,7 +20,10 @@ While recording
         tipside  tipflip                                (TIP)
         open  openquiet                                 (OPEN, then close and re-seal before the next event)
         hold                                            (nothing happened: sealed-box baseline)
-        x                                               (discard the event that just ended)
+        band                                            (NORMAL: elastic band taken off or put back, before/after OPEN)
+        x                                               (discard the event that just ended; also type it after any
+                                                         movement that is not a trial event, e.g. walking back from
+                                                         the stairs, so a later label cannot take that movement)
      A note can follow the label, e.g.  drop20 landed on a corner
      In --blind mode type only a number (1, 2, 3 ...). The performer keeps the order sheet.
   4. After the last label type q and ENTER, then open the box.
@@ -43,6 +46,7 @@ except ImportError:
 
 HEADER = "time_ms,dt_us,ax_g,ay_g,az_g,light,light_seq,mic_raw,mic_pp".split(",")
 LABELS = {"carry": "NORMAL", "setdown": "NORMAL", "stairs": "NORMAL", "clap": "NORMAL", "bright": "NORMAL", "hold": "NORMAL",
+          "band": "NORMAL",
           "drop10": "DROP", "drop20": "DROP", "drop30": "DROP", "dropedge": "DROP",
           "tipside": "TIP", "tipflip": "TIP", "open": "OPEN", "openquiet": "OPEN"}
 

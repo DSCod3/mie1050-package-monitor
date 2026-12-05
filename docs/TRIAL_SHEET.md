@@ -9,8 +9,12 @@ Group 9, MIE1050 project. Print this page or keep it open beside the laptop.
 3. Put the box down and wait 2 s.
 4. The person at the laptop types the label and presses ENTER. Type `x` instead if the event went wrong, then repeat it.
 5. After any OPEN event, check that the lid is fully seated before the next event.
-6. Keep the black tape on the lid exactly as it was for the leak check, and one elastic band around the box and over the lid for every event. An OPEN event includes taking the band off and putting it back.
+6. Keep one elastic band around the box and over the lid for every event, and the board LED covered with black tape. The band is **not** part of an OPEN event (lab notebook, entries 6 and 7). For `open` and `openquiet`:
+   1. Take the band off calmly, set the box down, wait about 3 s, type `band`.
+   2. The event: take the lid off without moving the box, about 3 s off, put it back. Wait about 3 s, type `open` (or `openquiet`).
+   3. Put the band back on calmly, set the box down, wait about 3 s, type `band`.
 7. Drops are flat, onto the mat, 30 cm at most. Stop the session if the lid pops off twice or anything rattles loose.
+8. Every movement gets a line. Any movement that is not on the sheet (walking back from the stairs, moving the box, fixing the cable) gets `x`, so a later label cannot take it.
 
 ## Labels
 
@@ -30,10 +34,11 @@ Group 9, MIE1050 project. Print this page or keep it open beside the laptop.
 | `open` | OPEN | Box stays on the table. Lift the lid fully off for 3 s, put it back, press it down. |
 | `openquiet` | OPEN | Same, but lift the lid off as slowly and quietly as you can. |
 | `hold` | NORMAL | Nothing. Box sealed and untouched for 60 s. Used for the baselines. |
+| `band` | NORMAL | Taking the elastic band off before an OPEN event, or putting it back after. Not in the order tables: two per OPEN (rule 6). |
 
-Session totals: 25 NORMAL, 15 DROP, 10 TIP, 10 OPEN = 60 events. A session takes about 35 to 45 minutes.
+Session totals: 25 NORMAL, 15 DROP, 10 TIP, 10 OPEN = 60 events, plus 20 `band` events (NORMAL) around the 10 OPEN events. A session takes about 45 to 55 minutes.
 
-## Session 1, Sunday Nov 29 (`--test S1_<name>`)
+## Session 1 (`--test S1_<name>`)
 
 Start with one `hold` (60 s sealed and still). Then follow the order below. Tick each one off.
 

@@ -16,7 +16,7 @@ Light values are raw counts from the light channel in `package_logger.ino` (high
 | 4 | Dec 1 | New tools: `train_tree.py` and `export_model.py` | Done, tested on synthetic data |
 | 5 | Dec 1-2 | No elastic band to hold the lid | Fixed (band found, drop-tested) |
 | 6 | Dec 2 | OPEN event split in two by the band (label on the wrong half) | Worked around: band handled outside the OPEN event. MERGE_S = 2.0 still to decide |
-| 7 | Dec 2 | Label the band steps as `band` (NORMAL), and stop labels taking old events | Proposed, not applied |
+| 7 | Dec 2-5 | Label the band steps as `band` (NORMAL), and stop labels taking old events | Applied Dec 5 (option B), tested on LEAK files |
 
 ---
 
@@ -320,7 +320,7 @@ Segmentation parameter chosen from data: show the split event and the merged eve
 
 ## 7. Label the band steps as `band` (NORMAL), and stop labels taking old events
 
-**Date:** Dec 2, 2026 · **Status:** proposed, not applied yet
+**Date:** Dec 2-5, 2026 · **Status:** applied Dec 5 (option B), tested on the LEAK recordings
 
 ### Dhruv's proposal
 
@@ -349,6 +349,37 @@ If an `x` is forgotten, the damage is small: the walk and the band are both NORM
 
 ### Next steps (planned for the evening of Dec 2, with the black PLA box)
 
-- [ ] Apply the change if Dhruv agrees (and test on the LEAK recordings).
+- [x] Apply the change if Dhruv agrees (and test on the LEAK recordings). Done Dec 5, see below.
 - [ ] Short pilot session of about 25 events to test the whole process before the full sessions.
 - [ ] Full sessions S1 and S2.
+
+### Decision and change (Dec 5)
+
+Two options were on the table before S1: **A**, type `x` after the band steps (they are discarded and the tree never sees them), or **B**, Dhruv's `band` label plus the label window. Camilo chose **B**, together with step 1 of the plan: `x` after any other movement that is not a trial event (walk back from the stairs, moving the box). The two parts work together: the `x` closes the walk, and the window stops a later label from reaching back past it.
+
+Changes:
+
+- `tools/capture.py`: `band` added to LABELS (NORMAL); usage text explains `band` and the `x` rule.
+- `tools/features.py`: `band` added to CLASS. In `attach_labels`, a label can only take an event that ended **after the previous valid label line** (typos do not count) and before its own ENTER. If no event ended in that window, the label is not used and a NOTE is printed. New NOTE when **more than one** event ended in the window: the label takes the last one and the others stay unlabelled, which flags a split event (entry 6) or a movement without an `x`.
+- `docs/TRIAL_SHEET.md`: rule 6 rewritten (band outside OPEN, `band` before and after), new rule 8 (`x` after any movement not on the sheet), `band` row in the label table, session time 45 to 55 minutes.
+- `train_tree.py` and `export_model.py` work on the class, so they need no change.
+
+### Test
+
+1. **All four LEAK recordings, old vs new `features.py`:** same events, same labels, same features. The only difference is two new NOTEs, and both are right:
+   - `LEAK_1_bedroom`: "`open`: 2 events since the previous label, took the last; event 2 left unlabelled". This is the split OPEN from entry 6; the new NOTE would have found it automatically.
+   - `LEAK_1_livingroom`: the same NOTE for event 2, the band-off step, which had no label in that recording (before `band` existed).
+2. **Synthetic case, the walk-back problem** (copy of `LEAK_1_livingroom` with a made-up label file: event 1 = `stairs`, event 2 = walk back, a `band` line where no event was detected, event 3 = `open`, event 4 = band on):
+
+   | Label lines | Event 2 (walk) | The undetected `band` line | Event 4 |
+   |---|---|---|---|
+   | with `x` after the walk (new code) | DISCARD | NOTE "no detected event since the previous label, not used" | `band` |
+   | without `x` (new code) | `band` (wrong event, but same class NORMAL) | took the walk | `band` |
+   | old code | `band` was rejected as an unknown label | | |
+
+   So the `x` is what protects the walk; without it the damage stays inside NORMAL, as expected.
+
+### Still open
+
+- Blind session: the board also gives decisions for the band steps, and in `--blind` mode only numbers are typed. Decide how to score the band steps (ignore, or count INSPECT on one as a false alarm).
+
