@@ -15,10 +15,11 @@ Light values are raw counts from the light channel in `package_logger.ino` (high
 | 3 | Dec 1 | Mistyped labels shifted labels in `features.py` | Fixed |
 | 4 | Dec 1 | New tools: `train_tree.py` and `export_model.py` | Done, tested on synthetic data |
 | 5 | Dec 1-2 | No elastic band to hold the lid | Fixed (band found, drop-tested) |
-| 6 | Dec 2 | OPEN event split in two by the band (label on the wrong half) | Worked around: band handled outside the OPEN event. MERGE_S = 2.0 still to decide |
+| 6 | Dec 2 | OPEN event split in two by the band (label on the wrong half) | Worked around: band handled outside the OPEN event. MERGE_S set to 2.0 on Dec 6 (entry 10) |
 | 7 | Dec 2-5 | Label the band steps as `band` (NORMAL), and stop labels taking old events | Applied Dec 5 (option B), tested on LEAK files |
 | 8 | Dec 5 | S1 with the white box: the detector locks when the box rests in a new place | Fixed in `features.py` (settling rule). Must be ported to the board |
 | 9 | Dec 5 | Light test of the blue PLA box (`LEAK_2_bedroom`) | Passed: flashlight 0 counts, lid off +548 |
+| 10 | Dec 5-6 | S1 with the blue box: USB disconnect, toppled dropedge, split openquiet | Session joined from 2 parts; MERGE_S = 2.0; dropedge rule in the protocol |
 
 ---
 
@@ -587,4 +588,101 @@ No labels were typed (`LEAK_2_bedroom_events.csv` has only the header), so the s
 
 - Record `S1_camilo_blue` with the same protocol and labels typed after each event.
 - Re-check `light_fall` and `bright` with the blue data.
+
+---
+
+## 10. S1 with the blue box: USB disconnect, toppled dropedge, split openquiet
+
+**Date:** Dec 5, 23:18 to 23:49 (analysis Dec 6) · **Who:** Camilo (with Claude) · **Box:** blue PLA box, board mounted with screws, LED taped, elastic band on the lid · **Room:** bedroom, night, ceiling light (same as `S1_camilo_white`) · **Base:** laptop sleeve on the table, one-base protocol (entry 8) · **Status:** done
+
+### 1. The USB cable disconnected at sheet #40
+
+The board disconnected when Camilo picked the box up for the carry at sheet #40 (the last 9 s of the file are an unlabelled event that starts as a lift, tilt 11 to 23 degrees). Most likely the cable was pulled. Nothing recorded was lost: `capture.py` flushes the data every second and writes each label the moment ENTER is pressed. It did stop without writing the `trial_log.csv` line; that line was added by hand (late rows counted from the file: 0).
+
+The session was finished in a second file, `S1_camilo_blue_part2` (sheet #40 to #80). The board clock restarts when the port is opened again, so the two raw files cannot simply be pasted together.
+
+**Options:** (a) process each part on its own and join only the feature tables; (b) build one raw file by shifting the second clock. **Decision: (a).** Option (b) makes up a continuous time that did not exist. `features.py` got a `--join NAME` option: each file is processed with its own clock and rest levels, then `NAME_features.csv` holds all rows with a `part` column. Raw files are never merged.
+
+```
+python tools/features.py data/S1_camilo_blue.csv data/S1_camilo_blue_part2.csv --join S1_camilo_blue_all
+```
+
+Train and test on `S1_camilo_blue_all_features.csv`. To avoid this next time, leave more slack in the cable for carry and drops.
+
+### 2. Both dropedges toppled the box onto its side
+
+In both dropedges the box landed on an edge and fell onto a side (tilt about 90 degrees). It stayed there 9 to 11 s, then Camilo stood it back up. The detector does not end an event while the box is tilted (settling needs "not tilted", entry 8), so drop, topple and standing it up are **one** event (13 to 14 s, free fall 0.15 to 0.18 s, peak 12.5 to 15.1 g, tilt_max 89 to 92 degrees).
+
+The labels missed it both times:
+- Part 1: `dropedge` was typed while the box was still on its side, so it took an earlier small movement (event 32, peak 1.2 g, no free fall). The `x` typed after standing the box up then discarded the real drop.
+- Part 2: `dropedge` was typed while the box was on its side and found no finished event; the `x` after it discarded the drop.
+
+**Options:** (a) count the whole event (drop + topple + standing up) as `dropedge`; (b) discard both and drop from lower so it does not topple; (c) let the detector end an event when the box stays still on its side about 6 s (risks splitting `tipside`, which is 3 s on its side, and must be ported to the board). **Decision: (a).** A package that is dropped and ends on its side is a real case, and free fall still marks it as a DROP.
+
+Fixes (in `data/S1_camilo_blue_fixes.csv` and `data/S1_camilo_blue_part2_fixes.csv`):
+
+| File | Line (board ms) | Typed | Fixed to | Why |
+|---|---|---|---|---|
+| part 1 | 2541692 | `dropedge` | `x` | it landed on event 32, a small movement before the drop |
+| part 1 | 2549333 | `x` | `dropedge` | event 33 is the toppled dropedge |
+| part 2 | 424702 | `x` | `dropedge` | event 18 is the toppled dropedge |
+
+Protocol change (TRIAL_SHEET and the iPad page): if a dropedge topples, do not type yet. Stand the box back up calmly on the base, wait 3 s, then type `dropedge`.
+
+Note for the tree: these two DROP rows have tilt_max about 90 degrees, like TIP. Free fall (0.15 s or more) separates them from every TIP event (0 s).
+
+### 3. A slow openquiet was split in two (MERGE_S)
+
+Part 2, sheet `openquiet` at 581633 ms: the lid was off for 7 s (light 940), then put back slowly. The light fell back to rest at 528.6 s and the last press of the lid came 1.3 s later (peak 1.19 g). With MERGE_S = 1.0 these were two events, and the label took the second one (light_rise 8). This is the same problem as entry 6.
+
+**Test of MERGE_S = 2.0 on every recording:**
+- Part 2: the openquiet becomes one event with light_rise 942.5; two tiny bumps at 624 s also merge (that event was discarded with `x` anyway).
+- `S1_camilo_white`: the same 70 labels on the same events. Only two durations change (8.2 to 11.1 s and 8.7 to 10.5 s).
+- `LEAK_1_bedroom`: the OPEN split of entry 6 is now one event (light_rise 453) and the `open` label lands on it.
+- LEAK_0, LEAK_1_livingroom and LEAK_2: no change.
+
+**Decision: MERGE_S = 2.0** (`features.py`). Dhruv must use the same value in `package_core.h`. With the 3 s still waits of the protocol, separate trial events never come closer than 2 s.
+
+### 4. Other notes
+
+- `bandopen` (part 1) was typed **after** the open: "band" and "open" ran together without ENTER, then `open` was typed again. So `open` correctly takes the opening, and the band-off step before it (event 5) stays unlabelled. A fix to `band` was tried and removed, because the line comes after both events.
+- `bright` (3 times) and `clap` (3 times) made no event: with the blue box the flashlight does not get in (entry 9). They give no training rows.
+- `hold` made no event, as before.
+- Two typos (`stairrs`, `tipdide`) were rejected by `capture.py` and typed again correctly.
+- The `clap` at sheet #27 was skipped. It makes no event, so nothing is lost.
+
+### Result: `S1_camilo_blue_all_features.csv`
+
+86 events, **72 labelled** (NORMAL 37, DROP 15, TIP 10, OPEN 10), 12 discarded, 2 unlabelled.
+
+Medians per label, blue box (white box, same room, in brackets):
+
+| Label | n | free fall s | peak g | tilt_max deg | light_rise | light_fall | duration s |
+|---|---|---|---|---|---|---|---|
+| band | 19 | 0 | 1.25 | 11.3 | 0 | 0.3 (394) | 2.2 |
+| carry | 8 | 0 | 1.90 | 20.7 | 0 | 0 (603) | 17.6 |
+| setdown | 6 | 0.02 | 6.87 (2.21) | 3.8 | 0.3 | 0 | 1.5 |
+| stairs | 4 | 0 | 2.04 | 12.9 | 0 (283) | 0 | 8.4 |
+| drop10 | 4 | 0.12 | 6.87 | 3.8 | 0 | 0.1 (537) | 2.1 |
+| drop20 | 5 | 0.19 | 13.22 | 4.5 | 0 | 0 | 2.3 |
+| drop30 | 4 | 0.22 | 14.62 (max 16.55) | 4.7 | 0 | 0 | 2.4 |
+| dropedge | 2 | 0.16 | 13.79 | 90.2 | 0.4 | 0.2 | 13.7 |
+| tipside | 6 | 0 | 1.78 | 92.2 | 0 | 0 | 7.0 |
+| tipflip | 4 | 0 | 2.18 | 178.2 | 0 | 0 | 7.9 |
+| open | 7 | 0 | 1.20 | 0.8 | **961 (288)** | 0 | 6.6 |
+| openquiet | 3 | 0 | 1.16 | 0.4 | **943 (282)** | 0 | 8.9 |
+
+What the blue box changed:
+1. **OPEN is now separated by light alone.** light_rise is 931 to 970 for every opening and 0 to 8 for every other event.
+2. **light_fall is about 0 for everything.** With the white box it was 200 to 780 (hand shadows and where the box sat). It carries no information now, so it is a candidate to drop from the tree.
+3. Drops on the table base reach the +/-16 g limit (drop30 max 16.55 g), as in entry 8.
+
+**New risk: firm setdowns look like small drops.** Camilo set the box down much harder than with the white box (peak 6.9 g vs 2.2 g). Three setdowns show a short free fall (0.03, 0.06 and 0.08 s); drop10 is 0.11 to 0.13 s. The gap is small, so watch setdown vs drop10 in the tree. For S2 and the blind session, set the box down firmly but without letting go.
+
+### Still open
+
+- Port MERGE_S = 2.0 and the settling rule (entry 8) to `package_core.h` (Dhruv, Dec 7).
+- Decide whether to keep `light_fall` (about 0 for every event with the blue box).
+- The microphone channel is flat (entry 9): ask Dhruv.
+- Make `capture.py` write the `trial_log.csv` line even when the port disconnects.
 

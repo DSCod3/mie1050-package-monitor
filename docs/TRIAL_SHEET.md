@@ -25,11 +25,11 @@ Group 9, MIE1050 project. Print this page or keep it open beside the laptop.
 | `setdown` | NORMAL | Lift about 20 cm and set down firmly on the table, the way a courier would. No free fall. |
 | `stairs` | NORMAL | Carry up or down one flight of stairs, put down gently. Type `stairs`. Carry it back to the base, wait 3 s, type `x`. |
 | `clap` | NORMAL | Box stays on the table. Clap twice about 30 cm above it, or drop a book beside it. |
-| `bright` | NORMAL | Box stays closed. Shine a phone flashlight over the lid and the USB side for 3 s. |
+| `bright` | NORMAL | Box stays closed. Shine a phone flashlight over the lid and the USB side for 3 s. With the blue box this makes no event (no light gets in); type `bright` anyway, it is ignored. |
 | `drop10` | DROP | Flat drop onto the base from 10 cm (bottom of box to mat, measured with the tape on the wall). |
 | `drop20` | DROP | Flat drop onto the mat from 20 cm. |
 | `drop30` | DROP | Flat drop onto the mat from 30 cm. This is the highest drop allowed. |
-| `dropedge` | DROP | Drop from 20 cm so one bottom edge lands first. |
+| `dropedge` | DROP | Drop from 20 cm so one bottom edge lands first. If the box topples onto a side, do not type yet: stand it back up calmly on the base, wait 3 s, then type `dropedge` (the whole thing is one DROP event). |
 | `tipside` | TIP | Tip the box onto a side face and leave it there for 3 s, then stand it back up. Any side except the USB cable side; use a different side each time. |
 | `tipflip` | TIP | Turn the box upside down, leave it for 3 s, then turn it back. |
 | `open` | OPEN | Box stays on the table. Lift the lid fully off for 3 s, put it back, press it down. |
