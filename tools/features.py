@@ -10,6 +10,10 @@ Usage
   python tools/features.py data/S1_camilo.csv                 # writes data/S1_camilo_features.csv
   python tools/features.py data/S1_camilo.csv --plot          # also data/S1_camilo_events.png
   python tools/features.py data/S1_*.csv data/S2_*.csv        # several files at once
+  python tools/features.py data/S1_camilo_blue.csv data/S1_camilo_blue_part2.csv --join S1_camilo_blue_all
+      # one session recorded in parts (e.g. after a USB disconnect): each part is processed on its own
+      # (own board clock and rest levels), then data/S1_camilo_blue_all_features.csv holds all rows,
+      # with a 'part' column. Train on the joined file. Raw files are never merged.
 
 Detector (per sample, 100 Hz)
   The box is ARMED once it has been still for 2 s. Then a sample is ACTIVE when
@@ -64,7 +68,7 @@ ACC_THR = 0.06        # g away from rest
 LIGHT_THR = 25        # counts away from rest (sealed-box noise is about 2)
 TILT_THR = 20.0       # degrees away from the rest orientation (catches slow tips where |a| stays near 1 g)
 ARM_S = 2.0           # still time needed before the detector starts
-MERGE_S = 1.0         # active stretches closer than this are one event
+MERGE_S = 2.0         # active stretches closer than this are one event (1.0 until Dec 6, notebook entry 10)
 END_QUIET_S = 1.0     # quiet time that ends an event
 MIN_EVENT_S = 0.05
 SETTLE_S = 3.0        # settled time that re-learns light0 when the box was moved or tilted in the event
@@ -234,7 +238,9 @@ def plot(d, ev, f, out):
 def main():
     ap = argparse.ArgumentParser(description="Detect events and extract features from capture.py recordings")
     ap.add_argument("files", nargs="+"); ap.add_argument("--plot", action="store_true")
+    ap.add_argument("--join", metavar="NAME", help="also write NAME_features.csv with the rows of all files (one session in parts)")
     a = ap.parse_args()
+    parts = []
     for p in a.files:
         path = Path(p)
         if path.name.endswith(("_events.csv", "_features.csv")) or path.name == "trial_log.csv":
@@ -244,6 +250,7 @@ def main():
         f = features(d, ev, g0s, l0s)
         f, notes = attach_labels(f, path.with_name(path.stem + "_events.csv"))
         out = path.with_name(path.stem + "_features.csv"); f.to_csv(out, index=False)
+        parts.append(f.assign(part=path.stem))
         print(f"\n{path.name}: {len(d)} rows, {d.t.iloc[-1]:.1f} s, {len(f)} events -> {out.name}")
         if not f.empty:
             cols = ["event", "t_start", "t_end", "label", "freefall_s", "drop_cm", "peak_g", "tilt_deg", "tilt_max_deg", "motion_rms_g", "duration_s", "light_rise", "light_fall"]
@@ -256,6 +263,14 @@ def main():
             print("  NOTE:", n)
         if a.plot:
             png = path.with_name(path.stem + "_events.png"); plot(d, ev, f, png); print("  figure:", png.name)
+    if a.join and parts:
+        j = pd.concat(parts, ignore_index=True)
+        j = j[["part"] + [c for c in j.columns if c != "part"]]
+        out = Path(a.files[0]).with_name(a.join + "_features.csv"); j.to_csv(out, index=False)
+        lab = j[j.label.ne("") & j.label.ne("DISCARD")]
+        print(f"\njoined {len(parts)} parts -> {out.name}: {len(j)} events, labelled {len(lab)}")
+        if len(lab):
+            print("per class:", lab.cls.value_counts().to_dict())
 
 
 if __name__ == "__main__":
