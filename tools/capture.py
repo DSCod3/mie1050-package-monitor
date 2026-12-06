@@ -36,7 +36,7 @@ Files written to --outdir (default data/)
 
 Needs pyserial (pip install pyserial).
 """
-import argparse, csv, json, math, sys, threading, time
+import argparse, csv, difflib, json, math, sys, threading, time
 from pathlib import Path
 
 try:
@@ -91,7 +91,14 @@ def listener(events, stop, latest_ms, events_path, blind):
         elif word in LABELS:
             print(f"  [saved: {word} ({LABELS[word]}) at {latest_ms[0]} ms]   count so far: {sum(1 for e in events if e[2].split()[0].lower() == word)}")
         else:
-            print(f"  ['{word}' is not a known label. Type the line again. Known: {' '.join(LABELS)}]")
+            close = difflib.get_close_matches(word, list(LABELS) + ["x"], n=2, cutoff=0.6)
+            hint = f" Did you mean: {' or '.join(close)} ?" if close else ""
+            bar = "  " + "!" * 72
+            print("\n".join(["", bar,
+                             f"  !!  '{word}' is NOT a known label and was NOT used.{hint}",
+                             "  !!  Type the correct label NOW, before the next event.",
+                             f"  !!  Known: {' '.join(LABELS)}",
+                             bar, ""]))
 
 
 def main():

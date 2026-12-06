@@ -17,6 +17,7 @@ Light values are raw counts from the light channel in `package_logger.ino` (high
 | 5 | Dec 1-2 | No elastic band to hold the lid | Fixed (band found, drop-tested) |
 | 6 | Dec 2 | OPEN event split in two by the band (label on the wrong half) | Worked around: band handled outside the OPEN event. MERGE_S = 2.0 still to decide |
 | 7 | Dec 2-5 | Label the band steps as `band` (NORMAL), and stop labels taking old events | Applied Dec 5 (option B), tested on LEAK files |
+| 8 | Dec 5 | S1 with the white box: the detector locks when the box rests in a new place | Fixed in `features.py` (settling rule). Must be ported to the board |
 
 ---
 
@@ -382,4 +383,155 @@ Changes:
 ### Still open
 
 - Blind session: the board also gives decisions for the band steps, and in `--blind` mode only numbers are typed. Decide how to score the band steps (ignore, or count INSPECT on one as a false alarm).
+
+---
+
+## 8. S1 with the white box: the detector locks when the box rests in a new place
+
+**Date:** Dec 5, 2026 · **Who:** Camilo recorded, Claude analysed · **Box:** draft A unshielded, LED taped, elastic band · **Status:** fixed in `features.py`; the board detector (Dec 7) needs the same rule
+
+Recording: `data/S1_camilo_white.csv` (17:34, 2,064 s, 206,358 rows at exactly 100 Hz, no gaps). Room `bedroom, low light, night`, mat `laptop sleeve`. 101 typed lines: 96 valid labels, 20 of them `x`, 4 typos (`lap`, `drop20x`, `openquit`, `bamd`).
+
+### What we saw
+
+`features.py` (as committed in `021c912`) found only **26 events** for 96 labels. Event 1 lasted **770 s** (95 to 865 s) and covered dozens of trial events. Only 19 labels found an event; about 80 got the NOTE "no detected event since the previous label".
+
+### Cause
+
+With the white box closed and still, the light depends on **where the box rests**, because room light passes through the walls (entry 1). Median light in the 2.5 s before each label:
+
+| Where the box rests | Light, closed and still |
+|---|---|
+| Table | 1,070 to 1,210 |
+| Laptop sleeve (drop spot) | 590 to 670 |
+| After `carry` | 180 to 370 |
+| After `stairs` (stairwell) | 40 to 50 |
+
+The detector learns the light rest level (`l0`) **only while the box is quiet**, and a sample is active when `|light - l0| > 25`. After the box rests in a new place the light is 500 to 1,100 counts away from `l0`, so the box never counts as quiet again and `l0` never updates: the detector stays active until the box happens to come back to a place with the old level. A new problem: the LEAK tests never moved the box between places.
+
+The orientation rest vector has the same lock in principle (it also updates only while quiet), but in this session the box always rested flat (`az` = +1.02 g before every label), so it did not cause the problem.
+
+### Prototype fix (scratch copy, not in the repository)
+
+Re-learn the light rest level once the box has **settled**: accelerometer quiet, light within 8 counts and orientation steady for T seconds. Then the event ends where the settled stretch began (so the label typed 2 to 3 s later still finds it), and `l0` becomes the new level. Versions tried:
+
+| Version | Rule | Labelled | NOTE no event | NOTE >1 event |
+|---|---|---|---|---|
+| committed | none | 19 | ~80 | 1 |
+| v1, T = 3 s | re-learn light and orientation | 74 | 3 | 19 |
+| v1, T = 5 s | same | 72 | 8 | 6 |
+| v2, T = 4 s | light only, never while tilted | 73 | 5 | 8 |
+| v4, T = 3 s | light only; T = 3 s if the box was moved (\|a\| more than 0.3 g from rest, or tilted) during the event, 10 s if not | 71 | 6 | 8 |
+
+Why T matters: the lid was off for **2.6 to 4.9 s** in the 10 OPEN events. A short T for every event splits OPEN (lid off, box still, light stable). A long T merges an event with the next one when the box rested in a new place for less than T. v4 uses the fact that a change of place needs a lift (peak well above 1 g) while an OPEN with the new protocol barely moves the box (peak 1.08 to 1.22 g). v1 also split TIP events (box still on its side longer than T, orientation re-learned), so the later versions never re-learn while tilted.
+
+LEAK files with v4: same events and labels as before.
+
+### Remaining NOTEs with v4 (T = 3 s), case by case
+
+| Time | Label | What happened | Cause |
+|---|---|---|---|
+| 465, 588, 1706, 1925 s | `tipflip`, `tipside` | 2 events since the previous label | Box carried back from the drop spot to the table with no `x` (light +485 to +524 on the extra event) |
+| 1897 s | `drop20` | 3 events since the previous label | The only `openquiet` was typed `openquit`, capture.py rejected it, and it was not retyped. That OPEN is unlabelled |
+| 388, 1369 s | `open`, `tipside` | 2 events | Small handling before the event (hand shadow, light_fall 144 and 252) with no `x` |
+| 1633 s | `open` | 2 events, label on the wrong half | Lid-off part split from the lid-back part: the labelled half has light_rise 0. Must be fixed or dropped before training |
+| 1053, 1350, 1798 s | `tipside`, `setdown` | no event | Event merged with the next one (next event started less than 10 s after a gentle event that left the light at a new level) |
+| 64 s | `hold` | no event | Expected: `hold` is a still baseline and never makes an event |
+| 81, 856 s | `clap` | no event | Expected: two claps do not move the box past 0.06 g. Correct behaviour for the demo (no alarm), but `clap` gives no training rows |
+
+### Features per label (v4, T = 3 s, medians)
+
+| Label | n | freefall_s | peak_g | tilt_max_deg | light_rise | light_fall |
+|---|---|---|---|---|---|---|
+| drop10 | 4 | 0.12 | 8.2 | 8.7 | 0 | 537 |
+| drop20 | 5 | 0.18 to 0.20 | 12.3 | 9.1 | 0 | 569 |
+| drop30 | 4 | 0.22 | 14.1 | 9.1 | 0 | 578 |
+| dropedge | 2 | 0.12 | 10.6 | 14.3 | 0 | 781 |
+| tipside | 5 | 0.00 | 1.8 | 89.6 | 0 | 386 |
+| tipflip | 4 | 0.02 | 3.5 | 177.2 | 0 | 628 |
+| open | 9 | 0.00 | 1.14 | 0.7 | 285 | 428 |
+| bright | 3 | 0.00 | 1.03 | 0.1 | 378 | 25 |
+| stairs | 4 | 0.00 | 1.45 | 14.2 | 283 | 293 |
+| carry | 8 | 0.00 | 2.29 | 19.8 | 24 | 834 |
+| setdown | 3 | 0.00 | 2.21 | 3.8 | 0 | 317 |
+| band | 18 | 0.00 | 1.40 | 9.9 | 0 | 394 |
+
+- **DROP separates cleanly:** free fall 0.12 / 0.18 to 0.20 / 0.22 s for 10 / 20 / 30 cm, every other event 0.04 s or less. `drop_cm` reads low (7 / 16 / 24 cm), probably because the release is not a clean free fall at first; fine for the tree. Highest reading 15.84 g on `az` (range is +/-16 g): no clipping on the laptop sleeve, but close.
+- **TIP separates cleanly:** tilt_max 88 to 178 degrees, every other event 20 degrees or less (carry reaches 19.8).
+- **Setdown:** Camilo felt the first setdowns were too high. None has free fall (0.00 to 0.01 s, peak 1.8 to 2.3 g), so they are not drops.
+- **OPEN vs `bright`:** with the white box the flashlight on a closed box gives **more** light_rise (320 to 389) than opening (268 to 303), as in entry 1. `stairs` also reaches 566 to 603 when the box comes back into the light.
+- **light_fall is mostly "where the box landed":** drops land on the sleeve, which is about 500 counts darker than the table, so every drop has light_fall about 570. This is room geometry, not something a DROP does. A tree could learn it and fail in another room.
+
+### Protocol notes from Camilo
+
+- Two of the three `openquiet` were done and labelled as `open` (mix-up), the third was lost to the `openquit` typo. This session has 0 `openquiet` rows.
+- The first setdowns felt too high (no free fall, see above).
+- Before each drop the box was turned on the table to face the wall with the height marks. Turning flat does not change gravity (no tilt), but it changes which wall faces the lamp, so it also changes the closed light level.
+
+### Options and decision (Dec 5)
+
+| Group | Options | Chosen |
+|---|---|---|
+| A. Detector | 1: settling rule v4 (3 s if moved or tilted, 10 s if not). 2: fixed 4 s (simpler, splits OPEN with the lid off more than about 4 s). 3: no code change, rely on the blue box (any leftover light difference over 25 counts between places would lock it again) | **A1** |
+| B. Protocol | 1: one base for everything (mat on the table under the height marks; carry is a loop back to the base; only stairs leaves it). 2: keep as is and remember the `x` | **B1** |
+| C. Typos | 1: louder warning in capture.py with a suggestion. 2: `openquiet` highlighted on the iPad page | **C1 and C2** |
+
+### Changes
+
+- `tools/features.py`: settling rule v4 in `detect()` (new constants `SETTLE_S` = 3.0, `SETTLE_SLOW_S` = 10.0, `SETTLE_LIGHT` = 8 counts, `MOVED_G` = 0.3 g). Light rest level only; the orientation rest level is never re-learned while tilted, so TIP events are not split.
+- `tools/features.py`: optional `data/<test>_fixes.csv` (`board_time_ms,label,reason`) replaces a typed line before matching. The raw `_events.csv` is never edited, and every fix is printed as a NOTE with its reason.
+- `data/S1_camilo_white_fixes.csv`: `openquit` -> `openquiet` (Camilo: it was the only openquiet), the split `open` at 1633 s -> `x`, the `carry` at 1088 s merged with the tipside before it (tilt_max 88) -> `x`.
+- `tools/capture.py`: a rejected label now prints a large warning block with the closest known labels (`openquit` -> openquiet, `bamd` -> band, `lap` -> clap, `drop20x` -> drop20).
+- `docs/TRIAL_SHEET.md`: rule 1 (one base), 3 s still before and after every event, `carry` as a loop back to the base, `stairs` ends with the walk back and `x`, `tipside` any side except the USB cable side and a different side each time, `openquiet` warning.
+- iPad trial sheet page: base and 3 s in the cycle text, `openquiet` rows and the "next" card in a different colour with "QUIET".
+
+### Result after the fix
+
+`features.py` on `S1_camilo_white`: 102 events, **70 labelled** (NORMAL 37, DROP 15, TIP 9, OPEN 9 = 8 `open` + 1 `openquiet`), 22 discarded (20 `x` + 2 fixes), 10 unlabelled. LEAK files unchanged. Still to review by hand before training: the events left unlabelled by "2 events since the previous label" are dropped automatically, and in every case checked the labelled one was the right event.
+
+### Other labels checked
+
+- **carry** (7 after the fix): 10 to 14 s, peak 2.0 to 3.6 g, no free fall, tilt_max 16 to 27 degrees (walking tilts the box past the 20 degree detector threshold, but far from TIP at 88 or more). Light alternated between falls of about 1,100 and rises of about 760: the box was carried into darker or brighter parts of the room and left there. With the base and the loop this should go away.
+- **stairs** (4): 10 to 26 s, peak 1.4 to 3.2 g, tilt_max 12 to 18 degrees. Light changes of 560 to 1,030 (stairwell at about 45 counts).
+- **band** (18 of 18 typed): peak 1.2 to 3.0 g, tilt_max 5 to 16 degrees (the lift stayed under the 20 degree TIP threshold, as the protocol asks), light_rise 0, light_fall 98 to 708 (hand shadow). Separates from OPEN by light_rise (0 vs about 285).
+- **tipside**: 4 of 5 onto the same side face (gravity on -y), 1 onto +x. The features use only the angle (about 90 degrees for any side), so the side does not matter to the tree; using different sides makes the data closer to the demo.
+
+### Test of the new protocol (Dec 5, 19:01, white box, deleted afterwards)
+
+A 3.5 min throwaway recording (`TRY_base_white`, files deleted after the check) with the base protocol and the new detector: 12 events in the order drop20, tipside, band, open, band, carry, band, openquiet, band, setdown, tipflip, bright.
+
+- **12 of 12 labels on the right event**, 0 unlabelled, 0 discarded, no "no event" or "2 events" NOTE.
+- **Rest light stayed between 597 and 632** for the whole test (the box always rested on the base). In S1 it jumped between 40 and 1,210.
+- `openquit` and `openquet` (typed on purpose and by mistake) were rejected with the new warning; `openquiet` was then typed and landed on the slow opening (light_rise 375).
+- light_fall of drop20 was 93 (S1: about 570), so it no longer measures where the box landed.
+- **New: the drop20 impact clipped the accelerometer** (`az` = 15.99 g, the top of the +/-16 g range, for one sample). The base is the laptop sleeve on the **table**, harder than where the S1 drops landed. drop30 will clip more. DROP is still found by free fall (0.19 s here), but `peak_g` stops growing with height. Note for the report.
+- setdown on the sleeve gave peak 5.4 g (S1: 1.8 to 2.3 g) with no free fall (0.01 s): it was set down firmly. carry reached tilt_max 47 degrees (S1: 16 to 27), still far from TIP (88 or more).
+- bright gave light_rise 872 vs open 383: the white box walls again (entry 1).
+
+### Protocol questions answered (Dec 5)
+
+- **Drops from the base:** lifting the box from the base to the height mark (even with a small sideways move) and releasing it is **one** DROP event: no `x` before the release. Do not hold the box still in the air to "wait 3 s": a hand is never still for the detector (it only makes the event longer). What matters is that the box lands where it started.
+- **Long pause between events:** no `x` needed. A box that does not move makes no event, however long the pause. `x` is only for a movement that is not on the sheet. The only rule is 3 s still before the next event.
+- **tipside and the USB cable:** the cable made the box lean when on its side. Holding the cable up loosely is fine (no pulling); prefer the faces next to the cable face. A lean of a few degrees does not matter (TIP is 88 degrees or more, the detector threshold is 20).
+- **Light in the session room:** S1 is recorded in one room with constant light (bedroom, night, ceiling light), the same for the white and the blue box, so the two boxes can be compared. Light variety comes from S2 (another room and day). Training in low light and testing in bright light is the safer direction for OPEN (opening gives a larger light_rise in a bright room) but can give false alarms on NORMAL events with light changes (`bright`, `carry` into a brighter place), more with the white box. Outdoor sunlight was never measured: run a LEAK test outside before any outdoor test.
+
+### Summary of Dec 5 (for the report)
+
+1. Session S1 with the white box (draft A, LED taped) recorded: 34 min, 96 valid labels.
+2. Found that the detector locks when the closed-box light level changes with the place (40 to 1,210 counts in one room with the white box). Only 19 of 96 labels found an event.
+3. Fixed with a settling rule (re-learn the light rest level after 3 s settled if the box was moved, 10 s if not). 70 labelled events after the fix; LEAK files unchanged.
+4. Changed the protocol to one base for all events, which also removes the "where it landed" effect from light_fall and most `x` lines.
+5. Verified both with a 12-event test: 12 of 12 labels correct, rest light within 597 to 632.
+6. DROP and TIP separate cleanly in S1 (free fall and tilt). OPEN vs `bright` is still confused with the white box (light through the walls).
+7. New limit found: drops on the table base reach the +/-16 g accelerometer limit (drop20: one clipped sample).
+
+### Still open
+
+- Port the settling rule to `package_core.h` with the rest of the detector (Dec 7). Dhruv needs to know: it changes when events end.
+- Decide whether to keep `light_fall` after the blue box session (in this session it mostly measured where the box landed).
+- `clap` never makes an event, so it gives no training rows. Correct for the demo; mention it in the report.
+
+### For the report
+
+A detector that learns its baseline only while idle can lock after a lasting change. The white box made the closed light level depend on the place (40 to 1,210 counts), which exposed it. Show the 770 s event and the light-level table.
 
