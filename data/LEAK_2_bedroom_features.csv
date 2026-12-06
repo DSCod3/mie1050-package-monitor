@@ -1,0 +1,4 @@
+event,t_start,t_end,board_end_ms,freefall_s,drop_cm,peak_g,tilt_deg,tilt_max_deg,motion_rms_g,duration_s,light_rise,light_fall,sound_ratio,label,cls
+1,23.97,25.33,711842,0.0,0.0,1.425,2.2,3.1,0.0721,1.37,0.0,0.1,1.0,,
+2,30.62,40.71,727222,0.0,0.0,1.078,0.1,1.9,0.0078,10.1,548.7,0.0,1.0,,
+3,45.75,47.41,733922,0.0,0.0,1.696,0.8,6.9,0.1153,1.67,0.0,3.0,1.0,,
