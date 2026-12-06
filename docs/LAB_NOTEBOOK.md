@@ -679,8 +679,40 @@ What the blue box changed:
 
 **New risk: firm setdowns look like small drops.** Camilo set the box down much harder than with the white box (peak 6.9 g vs 2.2 g). Three setdowns show a short free fall (0.03, 0.06 and 0.08 s); drop10 is 0.11 to 0.13 s. The gap is small, so watch setdown vs drop10 in the tree. For S2 and the blind session, set the box down firmly but without letting go.
 
+### First trees (Dec 6, exploratory, not the planned S1 -> S2 test)
+
+Depth-3 tree, class_weight balanced, 7 fusion features. Each run takes seconds.
+
+**Tree trained on `S1_camilo_blue_all`** (72 events):
+
+```
+light_rise > 466                          -> OPEN
+light_rise <= 466, freefall_s > 0.09      -> DROP
+light_rise <= 466, freefall_s <= 0.09:
+    tilt_max_deg > 66                     -> TIP
+    tilt_max_deg <= 66                    -> NORMAL
+```
+
+One clear physical reason per class. Leave-one-out accuracy inside the session: **98.6%** (71 of 72). The only miss is a toppled dropedge called TIP; free fall still marks it as a drop, but with only two such examples the tree does not always learn it.
+
+**Tree trained on `S1_camilo_white`**: it does not use light at all. It finds OPEN as "tilt_max at most 2.2 degrees and no free fall", meaning an event where the box did not move. Leave-one-out 91.4%. All 6 misses are events where the box did not move: `bright` and `clap` called OPEN, and one `open` called NORMAL. This is a shortcut. The white box gave no clean light feature, so the tree learned "no movement means OPEN".
+
+**Cross-box test (blue and white, same room):**
+
+| Train | Test | Fusion | Accel only |
+|---|---|---|---|
+| blue | white | 80.0% | 90.0% |
+| white | blue | 94.4% | 94.4% |
+
+- blue -> white: all 9 white OPEN events were called NORMAL. The blue tree's threshold (light_rise > 466) sits above the white box openings (about 285). **The light threshold depends on the box and on the room light.** In a dimmer room than the bedroom, an opening in the blue box may also fall under 466: S2 must test this (`LEAK_2_bedroom` gave +548 in the same room, near the threshold).
+- Accel only did better on blue -> white (90%) only because of the same "no movement" shortcut.
+- white -> blue: 94.4%. Two dropedges were called TIP, one setdown DROP, one NORMAL OPEN.
+
+For the report: with the blue box the tree uses light for OPEN and accel for DROP and TIP, as designed. With the white box it took a shortcut. The real test is still train S1, test S2 in another room and light.
+
 ### Still open
 
+- Run a LEAK test (or a few `open` events) in the S2 room first: if lid-off light_rise is near or below about 470 there, the S1 threshold will miss openings.
 - Port MERGE_S = 2.0 and the settling rule (entry 8) to `package_core.h` (Dhruv, Dec 7).
 - Decide whether to keep `light_fall` (about 0 for every event with the blue box).
 - The microphone channel is flat (entry 9): ask Dhruv.
