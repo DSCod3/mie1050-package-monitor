@@ -4,35 +4,36 @@ Group 9, MIE1050 project. Print this page or keep it open beside the laptop.
 
 ## Rules for every event
 
-1. The box is sealed, on the table, and still for 2 s before the event starts.
-2. Do one event only.
-3. Put the box down and wait 2 s.
-4. The person at the laptop types the label and presses ENTER. Type `x` instead if the event went wrong, then repeat it.
-5. After any OPEN event, check that the lid is fully seated before the next event.
-6. Keep one elastic band around the box and over the lid for every event, and the board LED covered with black tape. The band is **not** part of an OPEN event (lab notebook, entries 6 and 7). For `open` and `openquiet`:
+1. **One base for everything:** the mat (laptop sleeve) on the table, right under the height marks on the wall. The box rests on the base before and after every event, always facing the same way, so it is never turned or carried back between events. Only `stairs` leaves the base (lab notebook, entry 8).
+2. The box is sealed, on the base, and still for 3 s before the event starts.
+3. Do one event only.
+4. Put the box down on the base and wait 3 s without touching it (the detector needs 3 s still to learn the new light level).
+5. The person at the laptop types the label and presses ENTER. Type `x` instead if the event went wrong, then repeat it.
+6. After any OPEN event, check that the lid is fully seated before the next event.
+7. Keep one elastic band around the box and over the lid for every event, and the board LED covered with black tape. The band is **not** part of an OPEN event (lab notebook, entries 6 and 7). For `open` and `openquiet`:
    1. Take the band off calmly, set the box down, wait about 3 s, type `band`.
    2. The event: take the lid off without moving the box, about 3 s off, put it back. Wait about 3 s, type `open` (or `openquiet`).
    3. Put the band back on calmly, set the box down, wait about 3 s, type `band`.
-7. Drops are flat, onto the mat, 30 cm at most. Stop the session if the lid pops off twice or anything rattles loose.
-8. Every movement gets a line. Any movement that is not on the sheet (walking back from the stairs, moving the box, fixing the cable) gets `x`, so a later label cannot take it.
+8. Drops are flat, onto the mat, 30 cm at most. Stop the session if the lid pops off twice or anything rattles loose.
+9. Every movement gets a line. Any movement that is not on the sheet (walking back from the stairs, moving the box, fixing the cable) gets `x`, so a later label cannot take it.
 
 ## Labels
 
 | Label | Class | What to do |
 |---|---|---|
-| `carry` | NORMAL | Pick up, walk about 10 steps at normal pace, put down gently. |
+| `carry` | NORMAL | Pick up from the base, walk a loop of about 10 steps at normal pace, put it back on the base gently. |
 | `setdown` | NORMAL | Lift about 20 cm and set down firmly on the table, the way a courier would. No free fall. |
-| `stairs` | NORMAL | Carry up or down one flight of stairs, put down gently. |
+| `stairs` | NORMAL | Carry up or down one flight of stairs, put down gently. Type `stairs`. Carry it back to the base, wait 3 s, type `x`. |
 | `clap` | NORMAL | Box stays on the table. Clap twice about 30 cm above it, or drop a book beside it. |
 | `bright` | NORMAL | Box stays closed. Shine a phone flashlight over the lid and the USB side for 3 s. |
-| `drop10` | DROP | Flat drop onto the mat from 10 cm (bottom of box to mat, measured with the tape on the wall). |
+| `drop10` | DROP | Flat drop onto the base from 10 cm (bottom of box to mat, measured with the tape on the wall). |
 | `drop20` | DROP | Flat drop onto the mat from 20 cm. |
 | `drop30` | DROP | Flat drop onto the mat from 30 cm. This is the highest drop allowed. |
 | `dropedge` | DROP | Drop from 20 cm so one bottom edge lands first. |
-| `tipside` | TIP | Tip the box onto a side face and leave it there for 3 s, then stand it back up. |
+| `tipside` | TIP | Tip the box onto a side face and leave it there for 3 s, then stand it back up. Any side except the USB cable side; use a different side each time. |
 | `tipflip` | TIP | Turn the box upside down, leave it for 3 s, then turn it back. |
 | `open` | OPEN | Box stays on the table. Lift the lid fully off for 3 s, put it back, press it down. |
-| `openquiet` | OPEN | Same, but lift the lid off as slowly and quietly as you can. |
+| `openquiet` | OPEN | Same, but lift the lid off as slowly and quietly as you can. Not the same as `open`: check which one is next. |
 | `hold` | NORMAL | Nothing. Box sealed and untouched for 60 s. Used for the baselines. |
 | `band` | NORMAL | Taking the elastic band off before an OPEN event, or putting it back after. Not in the order tables: two per OPEN (rule 6). |
 

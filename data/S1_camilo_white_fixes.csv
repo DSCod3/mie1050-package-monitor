@@ -1,0 +1,4 @@
+board_time_ms,label,reason
+3309892,openquiet,typed 'openquit' and not retyped; Camilo confirms it was the only openquiet of the session
+3071982,x,open split in two (lid off / lid back); the label landed on the lid-back half with light_rise 0
+2526602,x,carry event merged with the tipside before it (tilt_max 88); not a clean carry

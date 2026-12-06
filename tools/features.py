@@ -17,6 +17,13 @@ Detector (per sample, 100 Hz)
     angle(a, rest gravity) > TILT_THR (tipped, even if done slowly)   or
     |light - light0| > LIGHT_THR      (lid off, light leak, shadow)
   where g0 and light0 are the running rest levels learned while idle.
+  Settling (lab notebook entry 8): the closed-box light level depends on where the box rests, so
+  after the box is set down in a new place |light - light0| can stay above LIGHT_THR for good and
+  the detector would never go quiet. So when the box has SETTLED (accel quiet, not tilted, light
+  within SETTLE_LIGHT counts and orientation steady) for SETTLE_S, light0 is re-learned and the
+  event ends where the settled stretch began. If nothing moved the box during the event (|a| never
+  more than MOVED_G from rest and never tilted, e.g. a lid opening), it must stay settled for
+  SETTLE_SLOW_S instead, so a lid held off for a few seconds is not cut in two.
   Active samples closer than MERGE_S are one event. An event ends after END_QUIET_S of quiet.
   Events shorter than MIN_EVENT_S are dropped as noise.
 
@@ -33,6 +40,10 @@ Features per event (sound_ratio is kept for when a working microphone is added, 
   light_rise    highest light during the event minus light0 (counts)
   light_fall    light0 minus lowest light during the event (counts)
   sound_ratio   loudest mic_pp in the event / quiet mic level before it
+
+Fixes: if data/<test>_fixes.csv exists (columns board_time_ms,label,reason), the typed line with
+that board_time_ms is replaced by the given label before matching ('x' discards its event). The raw
+_events.csv is never edited, and every fix keeps its reason.
 
 Labels: each typed label is given to the last event that ended before it was typed and after the
 previous label was typed. If no event ended in that window (e.g. a gentle band step that was not
@@ -56,6 +67,10 @@ ARM_S = 2.0           # still time needed before the detector starts
 MERGE_S = 1.0         # active stretches closer than this are one event
 END_QUIET_S = 1.0     # quiet time that ends an event
 MIN_EVENT_S = 0.05
+SETTLE_S = 3.0        # settled time that re-learns light0 when the box was moved or tilted in the event
+SETTLE_SLOW_S = 10.0  # same, when it was not (lid opening, flashlight, shadow)
+SETTLE_LIGHT = 8.0    # counts: light steadiness while settled
+MOVED_G = 0.3         # g away from rest that counts as 'the box was moved'
 PRE_S = 0.5           # window before an event used for gravity / light / mic baselines
 FREEFALL_G = 0.35
 G = 9.81
@@ -91,17 +106,32 @@ def detect(d):
     g0 = np.median(a[:arm_n]); l0 = np.median(L[:arm_n])
     active = np.zeros(n, bool); g0s = np.empty(n); l0s = np.empty(n)
     still = 0; armed = False
+    fast_n, slow_n = int(SETTLE_S * FS), int(SETTLE_SLOW_S * FS)
+    run = 0; lref = L[0]; vref = vs.copy(); moved = False      # settled-stretch length, its light and orientation
     for i in range(n):
         g0s[i], l0s[i] = g0, l0
         vs += 0.1 * (V[i] - vs)
         tilted = (vs @ gv) / (np.linalg.norm(vs) * np.linalg.norm(gv) + 1e-9) < cos_thr
-        act = abs(a[i] - g0) > ACC_THR or abs(L[i] - l0) > LIGHT_THR or tilted
+        accq = abs(a[i] - g0) <= ACC_THR
+        act = (not accq) or abs(L[i] - l0) > LIGHT_THR or tilted
         if not armed:
             still = still + 1 if not act else 0
             if still >= arm_n:
                 armed = True
             g0 += 0.02 * (a[i] - g0); l0 += 0.02 * (L[i] - l0); gv += 0.02 * (V[i] - gv)
             continue
+        if accq and abs(L[i] - lref) <= SETTLE_LIGHT and np.linalg.norm(vs - vref) < 0.03:
+            run += 1
+        else:
+            run = 0; lref = L[i]; vref = vs.copy()
+        if not act:
+            moved = False
+        elif abs(a[i] - g0) > MOVED_G or tilted:
+            moved = True
+        if act and accq and not tilted and run >= (fast_n if moved else slow_n):
+            k0 = i - run + 1                                    # settled in a new light level: re-learn, end the event at k0
+            l0 = float(np.median(L[k0:i + 1])); active[k0:i] = False; l0s[k0:i + 1] = l0
+            act = False; moved = False
         active[i] = act
         if not act:
             g0 += 0.002 * (a[i] - g0); l0 += 0.002 * (L[i] - l0); gv += 0.002 * (V[i] - gv)
@@ -158,6 +188,14 @@ def attach_labels(f, events_path):
         return f, []
     lab = pd.read_csv(events_path)
     notes, used = [], set()
+    fixes_path = events_path.with_name(events_path.name.replace("_events.csv", "_fixes.csv"))
+    if fixes_path.exists():
+        for _, fx in pd.read_csv(fixes_path).iterrows():
+            hit = lab["board_time_ms"] == fx["board_time_ms"]
+            if hit.sum() != 1:
+                notes.append(f"fix at {fx['board_time_ms']} ms matches {int(hit.sum())} lines, not applied"); continue
+            notes.append(f"fix: '{lab.loc[hit, 'label'].iloc[0]}' at {fx['board_time_ms']} ms -> '{fx['label']}' ({fx['reason']})")
+            lab.loc[hit, "label"] = fx["label"]
     prev_ms = -np.inf                     # time of the previous valid label line: a label only looks after it
     for _, r in lab.iterrows():
         text = str(r["label"]).strip(); word = text.split()[0].lower() if text else ""
