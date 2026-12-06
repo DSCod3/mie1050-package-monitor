@@ -10,7 +10,7 @@ Light values are raw counts from the light channel in `package_logger.ino` (high
 
 | # | Date | Topic | Status |
 |---|---|---|---|
-| 1 | Dec 1 | Light passes through the walls of the printed box | Open. Black PLA box planned |
+| 1 | Dec 1 | Light passes through the walls of the printed box | Fixed by the blue PLA box (entry 9) |
 | 2 | Dec 1-2 | Blue LED on the board lights the inside of the box | Fixed (LED taped) |
 | 3 | Dec 1 | Mistyped labels shifted labels in `features.py` | Fixed |
 | 4 | Dec 1 | New tools: `train_tree.py` and `export_model.py` | Done, tested on synthetic data |
@@ -18,6 +18,7 @@ Light values are raw counts from the light channel in `package_logger.ino` (high
 | 6 | Dec 2 | OPEN event split in two by the band (label on the wrong half) | Worked around: band handled outside the OPEN event. MERGE_S = 2.0 still to decide |
 | 7 | Dec 2-5 | Label the band steps as `band` (NORMAL), and stop labels taking old events | Applied Dec 5 (option B), tested on LEAK files |
 | 8 | Dec 5 | S1 with the white box: the detector locks when the box rests in a new place | Fixed in `features.py` (settling rule). Must be ported to the board |
+| 9 | Dec 5 | Light test of the blue PLA box (`LEAK_2_bedroom`) | Passed: flashlight 0 counts, lid off +548 |
 
 ---
 
@@ -534,4 +535,56 @@ A 3.5 min throwaway recording (`TRY_base_white`, files deleted after the check) 
 ### For the report
 
 A detector that learns its baseline only while idle can lock after a lasting change. The white box made the closed light level depend on the place (40 to 1,210 counts), which exposed it. Show the 770 s event and the light-level table.
+
+---
+
+## 9. Light test of the blue PLA box
+
+**Date:** Dec 5, 2026, 22:59 · **Who:** Camilo (with Claude) · **Box:** blue PLA box (printed by Dhruv), board mounted with screws, blue LED taped, elastic band on the lid · **Room:** bedroom, night, ceiling light on (same light as `S1_camilo_white`) · **Base:** laptop sleeve on the table · **Status:** passed
+
+### Procedure
+
+`data/LEAK_2_bedroom.csv`, 52.6 s. Box closed and still on the base, then: phone flashlight about 1 cm from every wall, the lid, the lid seam and the USB cable hole (box not touched); 3 s still; band off; lid off about 5 s and back on; band on; 3 s still.
+
+No labels were typed (`LEAK_2_bedroom_events.csv` has only the header), so the steps below are read from the signals. This does not matter for a light test, but labels must be typed in S1.
+
+### Result (per-second light, raw counts)
+
+| Moment | Time | Light | Change from rest |
+|---|---|---|---|
+| Closed, still | 0 to 23 s | 2 (2 to 3) | 0 |
+| Flashlight on walls, seam and cable hole | inside 0 to 23 s | 2 to 3 | **0** |
+| Band off (accel 1.43 g, no light change) | 24 to 25 s | 2 | 0 |
+| Lid off | 31 to 36 s | 550 | **+548** |
+| Lid back on | 38 to 41 s | 460, then 23 | |
+| Slow return after closing | 41 to 50 s | 15, 9, 7, 5, 4, 3 | +1 at the end |
+| Band on (accel 1.70 g, no light change) | 45 to 47 s | 4 | 0 |
+
+`features.py` found 3 events: band off (light_rise 0), lid off (light_rise 549, tilt 0.1 degrees, 10.1 s long), band on (light_rise 0).
+
+### Comparison with the white box (same room and light)
+
+| | White box (draft A, LED taped) | Blue PLA box |
+|---|---|---|
+| Closed, still | 590 to 1,210 (depends on the place, entry 8) | **2** |
+| Flashlight (`bright`) | +378 median in S1 (up to +1,030 in `LEAK_1_bedroom`) | **0** |
+| Lid off (`open`) | +285 median in S1 | **+548** |
+| Flashlight / lid off | 1.3x (flashlight wins) | **0** |
+
+### What this means
+
+1. The blue box blocks the outside light: entry 1 (light through the walls) is fixed. `bright` can no longer look like OPEN, and the closed light level should no longer depend on where the box sits, so the detector lock of entry 8 should not happen with this box (the settling rule stays as a safety net).
+2. Opening gives almost twice the light_rise of the white box in the same room.
+3. Band off and band on made no light change at all, so they cannot be confused with OPEN by light.
+4. After the lid goes back on, the reading takes about 10 s to fall from 23 to 3. This is below the detector threshold (LIGHT_THR 25) and within SETTLE_LIGHT (8 counts) after about 2 s, so it does not affect events.
+5. With a closed level of 2 counts, the sensor is near its floor. In a fully dark room opening gives no signal (already a known limit, entry 2): the demo room must have the lights on.
+
+### Also found: the microphone channel is flat in every recording
+
+`mic_raw` stays at 250 to 251 and `mic_pp` at 0 to 1 in `LEAK_1_livingroom`, `S1_camilo_white` and `LEAK_2_bedroom`, even during drops and claps. The tree does not use the microphone, so nothing breaks, but the mic is either not connected, not powered, or read on the wrong pin. Check with Dhruv before the report says anything about sound.
+
+### Next
+
+- Record `S1_camilo_blue` with the same protocol and labels typed after each event.
+- Re-check `light_fall` and `bright` with the blue data.
 
