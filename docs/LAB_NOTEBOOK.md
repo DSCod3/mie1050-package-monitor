@@ -820,3 +820,11 @@ This tree uses the physical cue for each class (free fall, tilt, light), like th
 - Export the S1 + S2 tree with `export_model.py` once Dhruv's board detector matches `features.py` (settling rule, MERGE_S = 2.0).
 - Optional: a quick open test in a darker room to see how close it comes to the threshold.
 
+
+## 12. Live demo page (Dec 7)
+
+Built `tools/live_demo.py` and `tools/live_demo.html` for the Dec 9 demo (see docs/DEMO_PLAN.md). The laptop reads the
+raw stream, runs the features.py detector one sample at a time, and classifies each event with the S1 + S2 tree.
+- Streaming detector = features.py: same events and same features on 7 recordings (`--check`).
+- Replay of S2: 71/71 correct (training data, so this only checks the pipeline).
+- Not yet run with the board connected.
