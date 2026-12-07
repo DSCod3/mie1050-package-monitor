@@ -1,0 +1,4 @@
+board_time_ms,label,reason
+117272,x,"hold took a 0.1 s bump (event 2) before the hold; a sealed, untouched box makes no event"
+1163722,x,"open typed 0.2 s before the opening (event 73) ended, while the light was still falling, so it found no event; discarded instead of re-targeting (decision Dec 6, no code change); event 73 stays unlabelled"
+1249712,x,"tipside took a 0.05 s bump (event 79) after the real tipside (event 78, ended 2.5 s earlier); discarded instead of re-targeting (decision Dec 6); event 78 stays unlabelled"

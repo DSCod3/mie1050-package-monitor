@@ -1,0 +1,5 @@
+train,test,features,n_train,n_test,accuracy
+S1_camilo_blue_all,S2_camilo_blue,fusion,72,71,1.0
+S1_camilo_blue_all,S2_camilo_blue,acc_only,72,71,0.9718
+S2_camilo_blue,S1_camilo_blue_all,fusion,71,72,0.875
+S2_camilo_blue,S1_camilo_blue_all,acc_only,71,72,0.9167

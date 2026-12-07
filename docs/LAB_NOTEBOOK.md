@@ -20,6 +20,7 @@ Light values are raw counts from the light channel in `package_logger.ino` (high
 | 8 | Dec 5 | S1 with the white box: the detector locks when the box rests in a new place | Fixed in `features.py` (settling rule). Must be ported to the board |
 | 9 | Dec 5 | Light test of the blue PLA box (`LEAK_2_bedroom`) | Passed: flashlight 0 counts, lid off +548 |
 | 10 | Dec 5-6 | S1 with the blue box: USB disconnect, toppled dropedge, split openquiet | Session joined from 2 parts; MERGE_S = 2.0; dropedge rule in the protocol |
+| 11 | Dec 6 | S2 with the blue box (Gerstein Library) and the S1 -> S2 test | S1 -> S2: 100% fusion, 97.2% accel only |
 
 ---
 
@@ -717,4 +718,82 @@ For the report: with the blue box the tree uses light for OPEN and accel for DRO
 - Decide whether to keep `light_fall` (about 0 for every event with the blue box).
 - The microphone channel is flat (entry 9): ask Dhruv.
 - Make `capture.py` write the `trial_log.csv` line even when the port disconnects.
+
+---
+
+## 11. S2 with the blue box and the S1 -> S2 test
+
+**Date:** Dec 6, 2026, 17:27 · **Who:** Camilo (with Claude) · **Box:** blue PLA box, LED taped, elastic band on the lid · **Room:** Gerstein Library (U of T), indoor lights, evening · **Base:** laptop sleeve, same as S1 · **Status:** done
+
+### Recording
+
+`data/S2_camilo_blue.csv`, 24.8 min, 148,937 rows (0 malformed, 0 late), 102 typed lines, session 2 order of the trial sheet. Camilo says the light was similar to the S1 bedroom; opening the lid gave light_rise 974 to 1,004 for `open` (S1: 931 to 970), so the two rooms are close in light. **S2 is therefore a new place and day, but not a real test of a darker room.**
+
+`capture.py` was started with the placeholders `<room>` and `<surface>` typed literally. The room and mat were set by hand in `S2_camilo_blue_meta.json` and `trial_log.csv` (Dec 6).
+
+### Label check
+
+99 events. After fixes: **71 labelled (NORMAL 38, DROP 15, TIP 9, OPEN 9)**, 20 discarded, 8 unlabelled.
+
+- Camilo followed the S1 lessons. Setdowns were soft (peak 1.6 to 4.4 g, no free fall; S1: up to 9.9 g with free fall up to 0.08 s). No dropedge toppled (tilt_max 5 and 42 degrees). The cable did not disconnect.
+- `clap` (4 times) and `bright` (3 times) made no event, as expected with the blue box.
+
+Fixes (`data/S2_camilo_blue_fixes.csv`):
+
+| Line (board ms) | Typed | Fixed to | Why |
+|---|---|---|---|
+| 117272 | `hold` | `x` | it took a 0.1 s bump before the hold; a sealed, untouched box makes no event |
+| 1163722 | `open` | `x` | ENTER came 0.2 s **before** the opening (event 73) ended, while the light was still falling, so it found no event |
+| 1249712 | `tipside` | `x` | it took a 0.05 s bump (event 79) 2.5 s after the real tipside (event 78) |
+
+For the last two, the fixes file can only change the text of a line, not which event it goes to. **Options:** (a) add an optional `event` column to the fixes file (small code change, recovers 1 OPEN and 1 TIP); (b) discard both lines. **Decision: (b)**, no more code changes now. Events 73 and 78 stay unlabelled and are not used. Cost: 2 of 73 events.
+
+Lesson for the blind session: wait the 3 s still **after** closing the lid before pressing ENTER. A label typed before its event ends finds nothing.
+
+### Train S1 -> test S2 (the planned test)
+
+Depth-3 tree, class_weight balanced. Figures in `data/results/s1_to_s2/`.
+
+| Train | Test | Fusion (7 features) | Accel only (5) |
+|---|---|---|---|
+| `S1_camilo_blue_all` (72) | `S2_camilo_blue` (71) | **100%** | 97.2% |
+| `S2_camilo_blue` (71) | `S1_camilo_blue_all` (72) | 87.5% | 91.7% |
+
+- **S1 -> S2: every event correct with fusion.** The S1 tree is the one from entry 10 (light_rise > 466 = OPEN, free fall > 0.09 s = DROP, tilt_max > 66 = TIP). Accel only misses 2 OPEN. Before the two label fixes, S1 -> S2 was 98.6%; its only miss was the 0.05 s bump labelled `tipside`, a label error, not a tree error.
+- **S2 -> S1 is worse, and the reason matters.** The S2 tree is:
+
+```
+motion_rms_g > 0.49                        -> DROP
+motion_rms_g <= 0.05                       -> OPEN
+otherwise tilt_max_deg > 66                -> TIP, else NORMAL
+```
+
+  It uses **no light**: in S2, "almost no motion" separates OPEN as well as light does, and the tree picked it (the same shortcut as the white-box tree, entry 10). It also finds DROP by motion instead of free fall, because the S2 setdowns were soft. On S1 it calls 3 firm setdowns DROP, 2 toppled dropedges TIP, and 3 low-motion NORMAL events OPEN.
+- Accel only (91.7%) beats fusion (87.5%) in this direction only because of that shortcut.
+
+### Tree on S1 + S2 together (candidate for the board)
+
+143 events, leave-one-out accuracy 98.6%:
+
+```
+freefall_s > 0.09                          -> DROP
+freefall_s <= 0.09:
+    tilt_max_deg > 66                      -> TIP
+    tilt_max_deg <= 66, light_rise > 384   -> OPEN
+    else                                   -> NORMAL
+```
+
+This tree uses the physical cue for each class (free fall, tilt, light), like the S1 tree. It is the better candidate for `export_model.py` and the demo. Before exporting any tree, check that it uses light_rise for OPEN, not motion.
+
+### For the report
+
+1. Main result: train S1, test S2 (new place, new day): 100% with fusion, 97.2% accel only (n = 71).
+2. The training session matters. A session where every opening is also the only "no motion" event lets the tree skip the light sensor (S2 tree, white-box tree). Varied handling in training (firm setdowns, toppled drops) gave the most physical tree (S1).
+3. Limits: one operator, two rooms with similar light, 71 to 72 events per session. A darker room was not tested; the OPEN threshold (384 to 466) is about 40 to 50% of the lid-off light seen here.
+
+### Still open
+
+- Blind session (same protocol, numbers only).
+- Export the S1 + S2 tree with `export_model.py` once Dhruv's board detector matches `features.py` (settling rule, MERGE_S = 2.0).
+- Optional: a quick open test in a darker room to see how close it comes to the threshold.
 
