@@ -771,6 +771,29 @@ otherwise tilt_max_deg > 66                -> TIP, else NORMAL
   It uses **no light**: in S2, "almost no motion" separates OPEN as well as light does, and the tree picked it (the same shortcut as the white-box tree, entry 10). It also finds DROP by motion instead of free fall, because the S2 setdowns were soft. On S1 it calls 3 firm setdowns DROP, 2 toppled dropedges TIP, and 3 low-motion NORMAL events OPEN.
 - Accel only (91.7%) beats fusion (87.5%) in this direction only because of that shortcut.
 
+### Why the S2 tree learned "no motion = OPEN" (explained)
+
+A decision tree does not know what opening a box is. It only sees the numbers of each event and picks, at each step, the threshold that best separates the classes **in its training data**. If two features separate a class equally well, it can pick either; nothing tells it which one has a physical reason.
+
+motion_rms_g per class (RMS of |a| minus rest gravity during the event):
+
+| Class | S1 blue (min / median / max) | S2 blue (min / median / max) |
+|---|---|---|
+| OPEN | 0.011 / 0.018 / 0.030 | 0.012 / 0.022 / 0.035 |
+| NORMAL | 0.035 / 0.125 / 1.039 | 0.063 / 0.149 / 0.322 |
+| TIP | 0.044 / 0.096 / 0.113 | 0.070 / 0.121 / 0.178 |
+| DROP | 0.435 / 0.975 / 1.362 | 0.665 / 1.125 / 1.484 |
+
+In the protocol, the box stays on the table and nobody touches it while the lid comes off, so **openings are always the quietest events**. With the blue box, `bright` and `clap` make no event, so nothing else quiet is left in the data. In both sessions OPEN can be separated two ways: by light (light_rise about 950 vs at most 8) or by motion (OPEN at most 0.035 g).
+
+- **S1:** the motion gap is tiny: OPEN at most 0.030, the three gentlest `band` steps 0.035, 0.047 and 0.049. The tree picked light.
+- **S2:** the motion gap is wider (OPEN at most 0.035, nothing else under 0.063). The tree picked `motion_rms_g <= 0.05`.
+- **S2 tree tested on S1:** the three gentle S1 band steps (0.035 to 0.049) fall under its 0.05 threshold and are called OPEN. Those are the 3 "NORMAL -> OPEN" errors.
+
+Correction: an earlier explanation to Camilo (in chat) said the motion rule "failed" in S1. It did not: it also separated S1, by a margin of only 0.005 g. Which rule the tree picks is partly chance (ties between equally good splits).
+
+Why this matters outside the lab: "no motion = OPEN" would call OPEN on any gentle event with no light change (a knock on the table, a light push, vibration), and would miss an opening done while holding the box. Light is the real cue. Two ways to protect against it: (1) check which feature the exported tree uses for OPEN; (2) add quiet NORMAL events to training (e.g. a gentle push or a tap on the table next to the box) so "no motion" stops being unique to openings.
+
 ### Tree on S1 + S2 together (candidate for the board)
 
 143 events, leave-one-out accuracy 98.6%:
