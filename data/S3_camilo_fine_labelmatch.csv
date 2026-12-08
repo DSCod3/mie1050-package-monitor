@@ -1,0 +1,90 @@
+line,board_time_ms,typed,event,decision
+1,120251,slam,1,event 1
+2,267962,drop30,"2,3,4,5,6",event 6
+3,289531,peek,"7,8",event 8
+4,309881,shake,9,event 9
+5,345091,tilt,10,event 10
+6,398362,tipback,11,event 11
+7,437951,dropsoft,12,event 12
+8,463741,peek,"13,14",event 14
+9,480101,shake,15,event 15
+10,520501,x,"16,17,18",x: 3 event(s) discarded
+11,536371,toss,19,event 19
+12,557171,knock,"20,21",event 21
+13,576331,drop5,"22,23,24","event 23 (moved from event 24, which cannot be a drop5)"
+14,589421,knock,25,event 25
+15,608821,peek,26,event 26
+16,633121,tilt,27,event 27
+17,662231,openhold,28,event 28
+18,684121,openhold,29,event 29
+19,731291,tilt,30,event 30
+20,749701,tilt,31,event 31
+21,767251,openhold,32,event 32
+22,791511,open,33,event 33
+23,819462,peek,"34,35",event 35
+24,890541,x,"36,37,38,39,40,41",x: 6 event(s) discarded
+25,903331,x,42,x: 1 event(s) discarded
+26,919301,x,43,x: 1 event(s) discarded
+27,933721,dropwalk,44,"event 44: light +828 during a dropwalk, the lid popped or shifted, not used"
+28,953951,toss,,"no event in its window, not used"
+29,981651,carry,45,event 45
+30,1013407,x,"46,47,48,49",x: 4 event(s) discarded
+31,1022501,toss,50,event 50
+32,1036491,tipback,"51,52",event 52
+33,1077221,tipside,53,event 53
+34,1091301,drop10,"54,55",event 55
+35,1107962,slam,"56,57",event 57
+36,1120311,x,"58,59",x: 2 event(s) discarded
+37,1132521,x,"60,61",x: 2 event(s) discarded
+38,1140781,toss,,"no event in its window, not used"
+39,1154621,peek,62,event 62
+40,1169371,open,63,event 63
+41,1186421,toss,"64,65",event 65
+42,1202241,drop20,66,event 66
+43,1215162,drop10,67,event 67
+44,1227121,drop5,"68,69",event 69
+45,1240371,setdown,70,event 70
+46,1253911,tilt,71,event 71
+47,1297251,carry,"72,73",event 73
+48,1324171,slam,"74,75,76,77",event 77
+49,1344541,shake,"78,79",event 79
+50,1357262,setdown,"80,81",event 81
+51,1369711,setdown,"82,83",event 83
+52,1401141,carry,"84,85",event 84
+53,1426541,drop20,"86,87,88",event 88
+54,1443862,peek,89,event 89
+55,1458981,tilt,90,event 90
+56,1487851,x,"91,92,93",x: 3 event(s) discarded
+57,1498341,toss,94,event 94
+58,1512181,tilt,95,event 95
+59,1523741,x,96,x: 1 event(s) discarded
+60,1531121,toss,,"no event in its window, not used"
+61,1554281,tipflip,"97,98","event 98: light +174 during a tipflip, the lid popped or shifted, not used"
+62,1564391,knock,"99,100",event 100
+63,1577421,toss,101,event 101
+64,1623141,tipslow,"102,103","event 102 (moved from event 103, which cannot be a tipslow)"
+65,1684251,carry,"104,105,106",event 106
+66,1716101,tipflip,"107,108,109",event 109
+67,1729301,slam,110,event 110
+68,1744631,shake,"111,112",event 112
+69,1795362,dropsoft,113,event 113
+70,1816151,setdown,"114,115",event 115
+71,1830711,slam,"116,117",event 117
+72,1841241,x,118,x: 1 event(s) discarded
+73,1855421,tilt,119,event 119
+74,1865362,peek,120,event 120
+75,1876911,peek,121,event 121
+76,1900981,tipside,122,event 122
+77,1927581,carry,123,event 123
+78,1936441,x,124,x: 1 event(s) discarded
+79,2008701,x,"125,126",x: 2 event(s) discarded
+80,2024162,dropwalk,"127,128","event 127: light +409 during a dropwalk, the lid popped or shifted, not used"
+81,2076951,dropo30,,"not a known label, ignored"
+82,2085101,drop30,"129,130,131","event 129: light +117 during a drop30, the lid popped or shifted, not used"
+83,2106541,shake,132,event 132
+84,2130721,tipslow,"133,134",event 133
+85,2145221,open,135,event 135
+86,2235911,opendim,"136,137,138,139",event 139
+87,2256941,x,"140,141",x: 2 event(s) discarded
+88,2271181,opendim,"142,143",event 142
+89,2285971,opendim,"144,145",event 145
