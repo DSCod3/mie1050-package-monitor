@@ -252,6 +252,7 @@ class Engine:
         self.hub, self.clf, self.truth = hub, clf, truth or {}
         self.opt = opt or argparse.Namespace(tilt_warn=35.0, tilt_hold=2.0, rough_g=7.0, rough_impacts=3, temp_min=5.0, temp_max=35.0, rh_rise=15.0, gas_drop=0.30, us_tol=8.0)
         self.thr, missing = tree_thresholds(clf)
+        self.fine = getattr(self.opt, "fine_obj", None)
         self.cfg = {"empty_mm": None, "loaded_mm": None}
         if CONFIG.exists():
             try: self.cfg.update(json.loads(CONFIG.read_text()))
@@ -261,7 +262,8 @@ class Engine:
         self.alerts, self.alert_id = [], 0
         self.new_detector()
         self.hub.push({"type": "setup", "thr": self.thr, "tilt_warn": self.opt.tilt_warn, "tilt_hold": self.opt.tilt_hold,
-                       "peek": PEEK_THR, "major_cm": MAJOR_DROP_CM, "defaults_used": missing})
+                       "peek": PEEK_THR, "major_cm": MAJOR_DROP_CM, "defaults_used": missing,
+                       "fine": bool(self.fine), "fine_kind": self.fine["kind"] if self.fine else ""})
         self.push_alerts()
 
     # ---------------- detector life cycle
@@ -316,6 +318,27 @@ class Engine:
         if f["light_rise"] > self.thr["light_rise"]:
             self.alert(("lid", self.ev_lid_ep), "lid", "OPEN", f"Lid opened, light +{f['light_rise']:.0f} counts")
 
+    def fine_alerts(self, cls, f, s):
+        """Bring the alert list in line with the learned model's class for the finished event.
+        The early alert came from thresholds on the event so far. A shake or a toss crosses the free-fall line, so its DROP alert is renamed here."""
+        if cls == "TOSS":
+            self.alert(s, "drop", "TOSS", f"Tossed and caught: free fall {f['freefall_s']:.2f} s after a {f['launch_g']:.1f} g push (learned model)", refresh=True)
+        elif cls == "ROUGH":
+            text = f"Rough handling: {int(f['n_impacts'])} impact(s), up to {f['peak_g']:.1f} g, no real drop (learned model)"
+            if any(a["key"] == [str(s), "drop"] for a in self.alerts): self.alert(s, "drop", "ROUGH", text, refresh=True)
+            else: self.alert(s, "rough", "ROUGH", text, refresh=True)
+        elif cls == "DROP":
+            h = drop_cm(float(f["freefall_s"]))
+            self.alert(s, "drop", "DROP", f"Dropped about {h:.0f} cm ({'MAJOR' if h >= MAJOR_DROP_CM else 'minor'}), free fall {f['freefall_s']:.2f} s", refresh=True)
+        elif cls == "TIP":
+            self.alert(s, "orient", "TIPPED", f"Tipped over, {f['tilt_max_deg']:.0f} deg from upright")
+        elif cls == "TILT":
+            self.alert(s, "orient", "TILTED", f"Tilted {f['tilt_max_deg']:.0f} deg for {f['tilt_time_s']:.1f} s (learned model)", refresh=True)
+        elif cls == "OPEN":
+            self.alert(("lid", self.ev_lid_ep), "lid", "OPEN", f"Lid opened, light +{f['light_rise']:.0f} counts")
+        elif cls == "PEEK":
+            self.alert(("lid", self.ev_lid_ep), "lid", "PEEK", f"Lid lifted a little (peek), light +{f['light_rise']:.0f} counts")
+
     # ---------------- finished event: the tree, unchanged
     def on_event(self, s, e):
         d, o, g0s, l0s = self.det.frame(s, e)
@@ -324,7 +347,12 @@ class Engine:
         tree_cls = str(self.clf.predict(np.array([x]))[0])
         self.check_tree_alerts(f, s)
         cls = tree_cls                      # shown class: the tree, refined by three rules when the tree says NORMAL
-        if tree_cls == "NORMAL":
+        prob = None
+        if self.fine:                       # --fine: the learned eight-class model names the finished event and corrects its alert
+            xf = np.array([[float(f[c]) for c in self.fine["features"]]])
+            cls = str(self.fine["model"].predict(xf)[0]); prob = float(self.fine["model"].predict_proba(xf).max())
+            self.fine_alerts(cls, f, s)
+        elif tree_cls == "NORMAL":
             if f["peak_g"] > self.opt.rough_g or f["n_impacts"] >= self.opt.rough_impacts:
                 cls = "ROUGH"
             elif PEEK_THR <= f["light_rise"] <= self.thr["light_rise"]:
@@ -332,7 +360,7 @@ class Engine:
             elif self.ev_start == s and self.ev_tilt_run / F.FS >= self.opt.tilt_hold:
                 cls = "TILT"; self.alert(s, "orient", "TILTED", f"Tilted {self.ev_tilt_peak:.0f} deg for {self.ev_tilt_run / F.FS:.1f} s (limit {self.opt.tilt_warn:.0f} deg)", refresh=True)
         self.n += 1; self.prov = None
-        msg = {"type": "event", "n": self.n, "cls": cls, "tree_cls": tree_cls, "t_start": float(f["t_start"]), "t_end": float(f["t_end"]),
+        msg = {"type": "event", "n": self.n, "cls": cls, "tree_cls": tree_cls, "model": "learned" if self.fine else "tree", "p": prob, "t_start": float(f["t_start"]), "t_end": float(f["t_end"]),
                "wall": time.strftime("%H:%M:%S"), "board_end_ms": int(f["board_end_ms"]),
                "freefall_s": float(f["freefall_s"]), "drop_cm": round(drop_cm(float(f["freefall_s"])), 1), "peak_g": float(f["peak_g"]), "n_impacts": int(f["n_impacts"]),
                "tilt_max_deg": float(f["tilt_max_deg"]), "motion_rms_g": float(f["motion_rms_g"]),
@@ -757,6 +785,9 @@ def main():
     ap.add_argument("--save", metavar="NAME", help="live: also save the raw stream to data/NAME.csv")
     ap.add_argument("--train", nargs="+", default=DEFAULT_TRAIN, help="feature tables the tree is trained on")
     ap.add_argument("--http", type=int, default=8000, help="web page port")
+    ap.add_argument("--fine", nargs="?", const="data/results/fine/fine_model.joblib", metavar="MODEL",
+                    help="name finished events with the learned eight-class model from train_fine.py (default file: data/results/fine/fine_model.joblib). "
+                         "The alerts during an event still come from the tree's thresholds")
     ap.add_argument("--tilt-warn", type=float, default=35.0, help="TILTED above this angle (deg). 35 deg for 2 s gave 0 false alarms in the 75 NORMAL events of S1+S2, 30 deg for 1.5 s gave 2")
     ap.add_argument("--tilt-hold", type=float, default=2.0, help="seconds above --tilt-warn before the TILTED alert")
     ap.add_argument("--rough-g", type=float, default=7.0, help="ROUGH HANDLING: an impact above this many g without a drop. In S1+S2 the non-drop events stay under 5.4 g, "
@@ -780,6 +811,13 @@ def main():
     if "light_rise" not in [FUSION[i] for i in clf.tree_.feature if i >= 0]:
         print("WARNING: this tree does not use light_rise. It may find OPEN by 'no motion' (lab notebook entry 11).")
 
+    a.fine_obj = None
+    if a.fine:
+        import joblib
+        mp = Path(a.fine) if Path(a.fine).is_absolute() else ROOT / a.fine
+        a.fine_obj = joblib.load(mp)
+        print(f"Learned model for finished events: {a.fine_obj['kind']}, classes {', '.join(a.fine_obj['classes'])}, "
+              f"trained on {', '.join(a.fine_obj['trained_on'])}, held-out accuracy {a.fine_obj['held_out'].get(a.fine_obj['kind'])}%")
     hub = Hub()
     truth = {}
     if a.replay:

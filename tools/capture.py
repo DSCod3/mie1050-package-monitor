@@ -19,6 +19,8 @@ While recording
         drop10  drop20  drop30  dropedge                (DROP, height in cm, measured with a tape)
         tipside  tipflip                                (TIP)
         open  openquiet                                 (OPEN, then close and re-seal before the next event)
+        dropsoft drop5 dropwalk toss  shake  slam  knock  (edge cases and the eight-class session, see docs/TRIAL_SHEET.md)
+        tipslow  tipback  openhold  opendim  peek  tilt
         hold                                            (nothing happened: sealed-box baseline)
         band                                            (NORMAL: elastic band taken off or put back, before/after OPEN)
         x                                               (discard the event that just ended; also type it after any

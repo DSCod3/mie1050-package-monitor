@@ -45,6 +45,9 @@ Features per event (sound_ratio is kept for when a working microphone is added, 
   light_fall    light0 minus lowest light during the event (counts)
   sound_ratio   loudest mic_pp in the event / quiet mic level before it
 Extra features (Dec 8, for compare_models.py; the frozen demo tree does not use them):
+  launch_g      largest |a| in the 0.4 s before the longest free-fall moment (a push means a toss, not a drop)
+  impact_g      largest |a| in the 0.3 s after it (a catch is soft, a landing is not)
+  tilt_time_s   time at rest more than 25 deg from the starting orientation
   n_impacts     impacts in the event: rises of |a| above IMPACT_G, at least 0.15 s apart
   ff_runs       free-fall stretches of at least 0.03 s (a drop has one, a shake or a bounce has several)
   pre_motion_g  RMS of (|a| - g0) in the PRE_S window before the event (was the box already moving?)
@@ -83,6 +86,7 @@ MOVED_G = 0.3         # g away from rest that counts as 'the box was moved'
 PRE_S = 0.5           # window before an event used for gravity / light / mic baselines
 FREEFALL_G = 0.35
 IMPACT_G = 2.0
+TILT_TIME_DEG = 25.0   # tilt_time_s counts the time the box rests more than this far from its starting orientation
 G = 9.81
 
 CLASS = {"carry": "NORMAL", "setdown": "NORMAL", "stairs": "NORMAL", "clap": "NORMAL", "bright": "NORMAL", "hold": "NORMAL", "band": "NORMAL",
@@ -93,6 +97,9 @@ CLASS = {"carry": "NORMAL", "setdown": "NORMAL", "stairs": "NORMAL", "clap": "NO
          "dropsoft": "DROP", "drop5": "DROP", "dropwalk": "DROP", "toss": "DROP",
          "slam": "NORMAL", "shake": "NORMAL", "knock": "NORMAL",
          "tipslow": "TIP", "tipback": "TIP", "openhold": "OPEN", "opendim": "OPEN"}
+# Eight classes for the learned model (train_fine.py). TOSS, ROUGH, TILT and PEEK are classes of their own here.
+CLASS8 = {**{k: v for k, v in CLASS.items()}, "toss": "TOSS", "slam": "ROUGH", "shake": "ROUGH"}
+CLASSES8 = ["NORMAL", "DROP", "TOSS", "ROUGH", "TIP", "TILT", "OPEN", "PEEK"]
 EDGE = {"dropsoft", "drop5", "dropwalk", "toss", "slam", "shake", "knock", "tipslow", "tipback", "openhold", "opendim"}      # peek / tilt test the live-demo rules. train_tree.py only keeps NORMAL, DROP, TIP, OPEN
 
 
@@ -183,16 +190,17 @@ def features(d, ev, g0s, l0s):
         static = (np.abs(nv - 1.0) < 0.15) & (sd.to_numpy() < 0.05)
         if static.any():
             c = (vec[static] @ gb) / (nv[static] * np.linalg.norm(gb) + 1e-9)
-            tilt_max = float(np.degrees(np.arccos(np.clip(c, -1, 1))).max())
+            ang = np.degrees(np.arccos(np.clip(c, -1, 1)))
+            tilt_max = float(ang.max()); tilt_time = float((ang > TILT_TIME_DEG).sum()) / FS
         else:
-            tilt_max = 0.0
+            tilt_max = 0.0; tilt_time = 0.0
         quiet_mic = max(before["mic_pp"].mean(), 1.0)
         am = seg["amag"].to_numpy()
         up = np.flatnonzero((am[1:] > IMPACT_G) & (am[:-1] <= IMPACT_G)) + 1
         n_imp, last = 0, -10**9
-        for k in up:
-            if k - last >= int(0.15 * FS):
-                n_imp += 1; last = k
+        for j in up:
+            if j - last >= int(0.15 * FS):
+                n_imp += 1; last = j
         runs, cur = 0, 0
         for v in np.append(am < FREEFALL_G, False):
             if v: cur += 1
@@ -202,6 +210,19 @@ def features(d, ev, g0s, l0s):
         strong = np.flatnonzero(np.abs(am - g0) > MOVED_G)
         settle = (len(am) - 1 - strong[-1]) / FS if len(strong) else 0.0
         pre_rms = float(np.sqrt(np.mean((before["amag"].to_numpy() - g0) ** 2))) if len(before) else 0.0
+        # the push just before the longest free-fall moment and the hit just after it (0 when there is no free fall)
+        below = np.append(am < FREEFALL_G, False); best_len = best_end = cur = 0
+        for i, v in enumerate(below):
+            if v: cur += 1
+            else:
+                if cur > best_len: best_len, best_end = cur, i
+                cur = 0
+        if best_len >= 3:
+            a_all = d["amag"].to_numpy(); r0, r1 = s + best_end - best_len, s + best_end      # free fall is a_all[r0:r1]
+            launch = float(a_all[max(0, r0 - int(0.4 * FS)):r0].max()) if r0 > 0 else 0.0
+            impact = float(a_all[r1:min(len(a_all), r1 + int(0.3 * FS))].max()) if r1 < len(a_all) else 0.0
+        else:
+            launch = impact = 0.0
         rows.append(dict(event=k + 1, t_start=round(seg["t"].iloc[0], 2), t_end=round(seg["t"].iloc[-1], 2),
                          board_end_ms=int(seg["time_ms"].iloc[-1]),
                          freefall_s=round(ff, 3), drop_cm=round(0.5 * G * ff ** 2 * 100, 1),
@@ -210,7 +231,8 @@ def features(d, ev, g0s, l0s):
                          duration_s=round((e - s + 1) / FS, 2),
                          light_rise=round(max(seg["light"].max() - l0, 0.0), 1), light_fall=round(max(l0 - seg["light"].min(), 0.0), 1),
                          sound_ratio=round(seg["mic_pp"].max() / quiet_mic, 2),
-                         n_impacts=n_imp, ff_runs=runs, pre_motion_g=round(pre_rms, 4), settle_s=round(settle, 2)))
+                         n_impacts=n_imp, ff_runs=runs, pre_motion_g=round(pre_rms, 4), settle_s=round(settle, 2),
+                         launch_g=round(launch, 3), impact_g=round(impact, 3), tilt_time_s=round(tilt_time, 2)))
     return pd.DataFrame(rows)
 
 
