@@ -98,7 +98,8 @@ CLASS = {"carry": "NORMAL", "setdown": "NORMAL", "stairs": "NORMAL", "clap": "NO
          "slam": "NORMAL", "shake": "NORMAL", "knock": "NORMAL",
          "tipslow": "TIP", "tipback": "TIP", "openhold": "OPEN", "opendim": "OPEN"}
 # Eight classes for the learned model (train_fine.py). TOSS, ROUGH, TILT and PEEK are classes of their own here.
-CLASS8 = {**{k: v for k, v in CLASS.items()}, "toss": "TOSS", "slam": "ROUGH", "shake": "ROUGH"}
+# opendim (lid off with the room lights out) is kept out of training: it is reported on its own as the dark-room test.
+CLASS8 = {**{k: v for k, v in CLASS.items()}, "toss": "TOSS", "slam": "ROUGH", "shake": "ROUGH", "opendim": "DARK"}
 CLASSES8 = ["NORMAL", "DROP", "TOSS", "ROUGH", "TIP", "TILT", "OPEN", "PEEK"]
 EDGE = {"dropsoft", "drop5", "dropwalk", "toss", "slam", "shake", "knock", "tipslow", "tipback", "openhold", "opendim"}      # peek / tilt test the live-demo rules. train_tree.py only keeps NORMAL, DROP, TIP, OPEN
 
@@ -271,6 +272,88 @@ def attach_labels(f, events_path):
     return f, notes
 
 
+def _blip(r):
+    return r.duration_s < 1.0 and r.freefall_s < 0.05 and r.tilt_max_deg < 20 and r.light_rise < 25
+
+
+def _possible(word, r):
+    """What the event must contain for the label to be physically possible. Loose on purpose, and only where the
+    physics leaves no doubt: a drop or a toss has a free fall, a held tilt or tip has a rotation, a lid event in a
+    lit room has light. No test for carry, setdown, knock, slam, shake, tipback and opendim."""
+    if word.startswith("drop"): return r.freefall_s >= 0.05
+    if word == "toss": return r.freefall_s >= 0.10
+    if word == "tilt": return r.tilt_max_deg >= 25
+    if word in ("tipside", "tipflip", "tipslow"): return r.tilt_max_deg >= 60
+    if word in ("open", "openquiet", "openhold", "peek"): return r.light_rise >= 25
+    return True
+
+
+LID_LABELS = {"open", "openquiet", "openhold", "opendim", "peek", "bright", "band"}
+LID_MOVED = 100.0     # counts: light rise in an event whose label has nothing to do with the lid = the lid popped or shifted
+
+
+def attach_labels_robust(f, events_path):
+    """Label matching for sessions where the box is handled between events (--match robust, written Dec 8 for S3/S4).
+
+    The first sessions used: the label takes the last event that ended before it was typed. With the payload in the
+    box and no elastic band that rule breaks: a short bump after the real event takes the label, a label typed while
+    the detector still holds the event open finds nothing, and a popped lid adds light to a drop.
+
+    Rule here, by time only:
+      1. An event belongs to the first valid line (label or x) typed after it STARTED.
+      2. x discards every event of its window, also one that was still going on when x was typed.
+      3. A label takes the last event of its window that is not a bump (shorter than 1 s with no free fall, tilt or
+         light). `knock` takes the last event, bump or not.
+    Then two checks, which can only remove or move a label, never invent one:
+      4. If that event cannot be the label (see _possible), the label moves to the nearest earlier event of the
+         window that can. If none can, the label is not used.
+      5. A motion label on an event where the light rose by more than LID_MOVED counts is not used: the lid popped,
+         so two things happened in one event (the sheet says to type x and repeat).
+    Every decision is written to <test>_labelmatch.csv."""
+    f["label"] = ""; f["cls"] = ""
+    if not events_path.exists() or f.empty:
+        return f, []
+    lab = pd.read_csv(events_path)
+    start_ms = f["board_end_ms"] - (f["t_end"] - f["t_start"]) * 1000.0
+    notes, audit = [], []
+    fixes_path = events_path.with_name(events_path.name.replace("_events.csv", "_fixes.csv"))
+    if fixes_path.exists():
+        for _, fx in pd.read_csv(fixes_path).iterrows():
+            hit = lab["board_time_ms"] == fx["board_time_ms"]
+            if hit.sum() == 1:
+                notes.append(f"fix: '{lab.loc[hit, 'label'].iloc[0]}' at {fx['board_time_ms']} ms -> '{fx['label']}' ({fx['reason']})"); lab.loc[hit, "label"] = fx["label"]
+    prev = -np.inf
+    for n, (_, r) in enumerate(lab.iterrows(), 1):
+        text = str(r["label"]).strip(); word = text.split()[0].lower() if text else ""; T = r["board_time_ms"]
+        if word != "x" and word not in CLASS:
+            audit.append(dict(line=n, board_time_ms=T, typed=text, event="", decision="not a known label, ignored")); continue
+        win = f[(start_ms > prev) & (start_ms <= T)]; prev = T
+        ids = ",".join(str(int(e)) for e in win["event"])
+        if word == "x":
+            f.loc[win.index, "label"] = "DISCARD"
+            audit.append(dict(line=n, board_time_ms=T, typed=text, event=ids, decision=f"x: {len(win)} event(s) discarded")); continue
+        real = win if word == "knock" else win[~win.apply(_blip, axis=1)]
+        if real.empty:
+            audit.append(dict(line=n, board_time_ms=T, typed=text, event=ids, decision="no event in its window, not used")); continue
+        pick, moved = real.index[-1], ""
+        if not _possible(word, f.loc[pick]):
+            ok = [j for j in real.index[:-1] if _possible(word, f.loc[j])]
+            if not ok:
+                audit.append(dict(line=n, board_time_ms=T, typed=text, event=ids, decision=f"no event of its window can be a {word} (event {int(f.loc[pick, 'event'])} has free fall {f.loc[pick, 'freefall_s']} s, "
+                                  f"tilt {f.loc[pick, 'tilt_max_deg']} deg, light +{f.loc[pick, 'light_rise']}), not used")); continue
+            moved = f" (moved from event {int(f.loc[pick, 'event'])}, which cannot be a {word})"; pick = ok[-1]
+        if word not in LID_LABELS and f.loc[pick, "light_rise"] > LID_MOVED:
+            f.loc[pick, "label"] = "DISCARD"
+            audit.append(dict(line=n, board_time_ms=T, typed=text, event=ids, decision=f"event {int(f.loc[pick, 'event'])}: light +{f.loc[pick, 'light_rise']:.0f} during a {word}, the lid popped or shifted, not used")); continue
+        f.loc[pick, "label"] = word; f.loc[pick, "cls"] = CLASS.get(word, "?")
+        audit.append(dict(line=n, board_time_ms=T, typed=text, event=ids, decision=f"event {int(f.loc[pick, 'event'])}{moved}"))
+    a = pd.DataFrame(audit); a.to_csv(events_path.with_name(events_path.name.replace("_events.csv", "_labelmatch.csv")), index=False)
+    used = a["decision"].str.match(r"event \d+").sum()
+    notes.append(f"robust matching: {len(lab)} typed lines, {int(used)} labels used, {int(a['decision'].str.contains('lid popped').sum())} lid pops, "
+                 f"{int(a['decision'].str.contains('not used').sum())} not used in all, {int((a['typed'].str.split().str[0] == 'x').sum())} x lines. See {events_path.stem.replace('_events', '')}_labelmatch.csv")
+    return f, notes
+
+
 def plot(d, ev, f, out):
     import matplotlib; matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -288,6 +371,8 @@ def plot(d, ev, f, out):
 def main():
     ap = argparse.ArgumentParser(description="Detect events and extract features from capture.py recordings")
     ap.add_argument("files", nargs="+"); ap.add_argument("--plot", action="store_true")
+    ap.add_argument("--match", choices=["last", "robust"], default="last", help="how typed labels find their event: 'last' as in sessions 1 and 2, "
+                    "'robust' for sessions with handling between events (see attach_labels_robust)")
     ap.add_argument("--join", metavar="NAME", help="also write NAME_features.csv with the rows of all files (one session in parts)")
     a = ap.parse_args()
     parts = []
@@ -298,7 +383,7 @@ def main():
         d = load(path)
         ev, g0s, l0s = detect(d)
         f = features(d, ev, g0s, l0s)
-        f, notes = attach_labels(f, path.with_name(path.stem + "_events.csv"))
+        f, notes = (attach_labels_robust if a.match == "robust" else attach_labels)(f, path.with_name(path.stem + "_events.csv"))
         out = path.with_name(path.stem + "_features.csv"); f.to_csv(out, index=False)
         parts.append(f.assign(part=path.stem))
         print(f"\n{path.name}: {len(d)} rows, {d.t.iloc[-1]:.1f} s, {len(f)} events -> {out.name}")

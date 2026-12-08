@@ -252,6 +252,9 @@ class Engine:
         self.hub, self.clf, self.truth = hub, clf, truth or {}
         self.opt = opt or argparse.Namespace(tilt_warn=35.0, tilt_hold=2.0, rough_g=7.0, rough_impacts=3, temp_min=5.0, temp_max=35.0, rh_rise=15.0, gas_drop=0.30, us_tol=8.0)
         self.thr, missing = tree_thresholds(clf)
+        self.open_override = getattr(self.opt, "open_light", None) is not None
+        if self.open_override:              # --open-light: the room is brighter than where the tree was trained
+            self.thr["light_rise"] = float(self.opt.open_light)
         self.fine = getattr(self.opt, "fine_obj", None)
         self.cfg = {"empty_mm": None, "loaded_mm": None}
         if CONFIG.exists():
@@ -345,6 +348,8 @@ class Engine:
         f = F.features(d, [(s - o, e - o)], g0s, l0s).iloc[0]
         x = [float(f[c]) for c in FUSION]
         tree_cls = str(self.clf.predict(np.array([x]))[0])
+        if self.open_override and tree_cls == "OPEN" and f["light_rise"] <= self.thr["light_rise"]:
+            tree_cls = "NORMAL"             # under the room's OPEN level: the rules below call it PEEK
         self.check_tree_alerts(f, s)
         cls = tree_cls                      # shown class: the tree, refined by three rules when the tree says NORMAL
         prob = None
@@ -380,6 +385,8 @@ class Engine:
         d, o, g0s, l0s = self.det.frame(s, e)
         f = F.features(d, [(s - o, e - o)], g0s, l0s).iloc[0]
         cls = str(self.clf.predict(np.array([[float(f[c]) for c in FUSION]]))[0])
+        if self.open_override and cls == "OPEN" and f["light_rise"] <= self.thr["light_rise"]:
+            cls = "NORMAL"
         self.check_tree_alerts(f, s)
         self.prov = cls
         self.hub.push({"type": "progress", "active": True, "cls": cls, "freefall_s": float(f["freefall_s"]),
@@ -785,6 +792,10 @@ def main():
     ap.add_argument("--save", metavar="NAME", help="live: also save the raw stream to data/NAME.csv")
     ap.add_argument("--train", nargs="+", default=DEFAULT_TRAIN, help="feature tables the tree is trained on")
     ap.add_argument("--http", type=int, default=8000, help="web page port")
+    ap.add_argument("--open-light", type=float, default=None, metavar="COUNTS",
+                    help="light rise that counts as LID OPEN, in place of the tree's own threshold (about +384). The light level depends on the room: "
+                         "in the grad lounge (S3, S4) a 1 cm peek gave +93 to +1264 and a full opening +1296 to +1452. Lift the lid 1 cm and take it off once "
+                         "at setup, read the two light rises on the page, and set this between them")
     ap.add_argument("--fine", nargs="?", const="data/results/fine/fine_model.joblib", metavar="MODEL",
                     help="name finished events with the learned eight-class model from train_fine.py (default file: data/results/fine/fine_model.joblib). "
                          "The alerts during an event still come from the tree's thresholds")

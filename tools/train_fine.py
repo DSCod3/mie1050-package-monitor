@@ -143,10 +143,16 @@ def main():
     col = data.operator.value_counts().idxmin() if key == "operator" else "ALL"
     score = {n: summary["tests"][key][n][col] for n in MODELS}
     best = a.model if a.model != "auto" else max(("tree5", "forest"), key=lambda n: score[n])
-    wins = score[best] > score["rules"]
+    n_test = int((data.operator == col).sum()) if key == "operator" else len(data)
+    se = 100 * np.sqrt(score["rules"] / 100 * (1 - score["rules"] / 100) / n_test)       # one standard error of an accuracy on n_test events
+    diff = score[best] - score["rules"]
+    verdict = "tie" if abs(diff) <= se else ("learned_better" if diff > 0 else "rules_better")
+    wins = verdict == "learned_better"
     print(f"\nHeld-out accuracy ({'new operator: ' + col if key == 'operator' else 'new session'}): " + ", ".join(f"{n} {v}%" for n, v in score.items()))
-    print(f"Saved model: {best}. " + ("It beats the hand rules: use it on the live page with --fine." if wins
-                                       else "It does NOT beat the hand rules. Keep the live page on the rules, and report this result as it is."))
+    print(f"Saved model: {best}. {diff:+.1f} points against the hand rules on {n_test} events (one standard error is about {se:.1f} points). " +
+          {"learned_better": "It beats the hand rules: use it on the live page with --fine.",
+           "tie": "That is a TIE: the difference is inside the noise. Keep the live page on the rules, and report it as a tie.",
+           "rules_better": "It does NOT beat the hand rules. Keep the live page on the rules, and report this result as it is."}[verdict])
 
     final = MODELS[best](); final.fit(data[FEATS].values, data["cls8"].values)
     joblib.dump({"model": final, "kind": best, "features": FEATS, "classes": list(final.classes_), "trained_on": sorted(data.session.unique()),
@@ -159,7 +165,7 @@ def main():
         imp = pd.Series(final.feature_importances_, index=FEATS).sort_values(ascending=False)
         print("forest feature importance: " + ", ".join(f"{k} {v:.2f}" for k, v in imp.head(8).items()))
         summary["importance"] = {k: round(float(v), 3) for k, v in imp.items()}
-    summary.update(saved_model=best, held_out=score, test=key, tested_on=col, learned_beats_rules=bool(wins), tree_leaves=int(n_leaves), tree_features=used)
+    summary.update(saved_model=best, held_out=score, test=key, tested_on=col, learned_beats_rules=bool(wins), verdict=verdict, n_test=n_test, standard_error=round(float(se), 1), tree_leaves=int(n_leaves), tree_features=used)
     (out / "fine_summary.json").write_text(json.dumps(summary, indent=1))
     data.assign(**{f"{g}_{n}": p for (g, n), p in preds.items()})[["session", "operator", "label", "cls8"] + [f"{g}_{n}" for (g, n) in preds]].to_csv(out / "fine_predictions.csv", index=False)
 
