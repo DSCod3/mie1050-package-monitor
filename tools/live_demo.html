@@ -129,8 +129,8 @@
   </div>
 </main>
 <script>
-const COLORS = { NORMAL: "#2f7d4f", DROP: "#c62828", TIP: "#c77700", OPEN: "#1e5bb8", PEEK: "#7b3fa0", TILT: "#b58900", ROUGH: "#a8431a", TRANSIT: "#0f7c8a", IDLE: "#8a8a90" };
-const CLASSES = ["NORMAL", "DROP", "ROUGH", "TIP", "TILT", "OPEN", "PEEK"];
+const COLORS = { NORMAL: "#2f7d4f", DROP: "#c62828", TIP: "#c77700", OPEN: "#1e5bb8", PEEK: "#7b3fa0", TILT: "#b58900", ROUGH: "#a8431a", TOSS: "#ad1457", TRANSIT: "#0f7c8a", IDLE: "#8a8a90" };
+const CLASSES = ["NORMAL", "DROP", "TOSS", "ROUGH", "TIP", "TILT", "OPEN", "PEEK"];
 const TILE_COLORS = { "AT REST": "NORMAL", "IN TRANSIT": "TRANSIT", "FREE FALL": "DROP", "UPRIGHT": "NORMAL", "TILTED": "TILT", "TIPPED OVER": "TIP",
   "CLOSED": "NORMAL", "PEEK": "PEEK", "OPEN": "OPEN", "SECURE": "NORMAL", "SHIFTED": "TILT", "EMPTY": "DROP", "OK": "NORMAL", "HOT": "DROP", "COLD": "OPEN",
   "HUMID": "OPEN", "AIR": "PEEK" };
@@ -150,7 +150,12 @@ function headline(e) {
   if (e.cls === "OPEN") return `Lid opened · light +${Math.round(e.light_rise)} counts`;
   return `Normal handling · ${e.duration_s.toFixed(1)} s, motion ${e.motion_rms_g.toFixed(2)} g`;
 }
-function short(e) {
+function short(e) {      // with --fine the class comes from the learned model: say so, with its confidence
+  const s = short0(e);
+  return e.model === "learned" ? s.replace(" (rule)", "") + ` · learned ${Math.round((e.p || 0) * 100)}%` : s;
+}
+function short0(e) {
+  if (e.cls === "TOSS") return `tossed and caught, ${e.freefall_s.toFixed(2)} s in the air`;
   if (e.cls === "DROP") return e.freefall_s > 0 ? `≈ ${Math.round(e.drop_cm)} cm` : "";
   if (e.cls === "TIP") return `${Math.round(e.tilt_max_deg)}°`;
   if (e.cls === "TILT") return `over ${setup.tilt_warn}° for ${e.tilt_hold_s} s (rule)`;
@@ -162,7 +167,7 @@ function short(e) {
 const fmt = (v, f) => (f === "light_rise" || f === "light_fall" || f === "tilt_max_deg") ? Math.round(v) : (+v).toFixed(f === "motion_rms_g" ? 3 : 2);
 
 function showDecision(e) {      // the tree's path for the last finished event
-  document.getElementById("lastwhy").innerHTML = `<span class='step'>event ${e.n}: <b style="color:${COLORS[e.cls]}">${e.cls}</b></span><span class='step'>tree:</span>` + e.why.map(s =>
+  document.getElementById("lastwhy").innerHTML = `<span class='step'>event ${e.n}: <b style="color:${COLORS[e.cls]}">${e.cls}</b></span>` + (e.model === "learned" ? `<span class='step'>learned 8-class model (${Math.round((e.p || 0) * 100)}%)</span><span class='step'>·</span>` : "") + `<span class='step'>tree:</span>` + e.why.map(s =>
     `<span class="step">${NAMES[s.feature]} <b>${fmt(s.value, s.feature)}${UNITS[s.feature]}</b> ${s.op === "<=" ? "≤" : "&gt;"} ${fmt(s.thr, s.feature)}</span>`).join("<span class='step'>→</span>");
 }
 function setTile(id, st, val) {
@@ -190,7 +195,7 @@ function showAlerts(d) {
   const bad = d.verdict !== "ACCEPT", c = bad ? COLORS.DROP : COLORS.NORMAL;
   document.getElementById("verdict").style.borderLeftColor = c;
   const v = document.getElementById("vword"); v.textContent = d.verdict; v.style.color = c;
-  const KC = { DROP: "DROP", ROUGH: "ROUGH", TIPPED: "TIP", TILTED: "TILT", OPEN: "OPEN", PEEK: "PEEK", SHIFTED: "TILT", EMPTY: "DROP", TEMP: "DROP", HUMID: "OPEN", AIR: "PEEK" };
+  const KC = { DROP: "DROP", TOSS: "TOSS", ROUGH: "ROUGH", TIPPED: "TIP", TILTED: "TILT", OPEN: "OPEN", PEEK: "PEEK", SHIFTED: "TILT", EMPTY: "DROP", TEMP: "DROP", HUMID: "OPEN", AIR: "PEEK" };
   document.getElementById("alerts").innerHTML = d.alerts.length ? d.alerts.slice().reverse().map(a =>
     `<li><span class="t">${a.wall}</span><span><b style="color:${COLORS[KC[a.kind]] || COLORS.DROP}">${a.kind}</b> · ${a.text}</span></li>`).join("")
     : `<li><span class="t"></span><span style="color:var(--muted)">No alerts.</span></li>`;
@@ -218,7 +223,8 @@ function renderReport() {
   if (!shown.length) { list.innerHTML = "<li class='empty'>No events yet.</li>"; return; }
   list.innerHTML = shown.slice().reverse().map(e => {
     let truth = "";
-    if (e.truth) { const ok = TRUTH_CLS[e.truth] === e.cls || TRUTH_CLS[e.truth] === e.tree_cls; truth = `<span class="truth ${ok ? "ok" : "bad"}">typed: ${e.truth}</span>`; }
+    if (e.truth) { const want = (e.model === "learned" && e.truth === "toss") ? "TOSS" : TRUTH_CLS[e.truth];
+      const ok = want === e.cls || (e.model !== "learned" && want === e.tree_cls); truth = `<span class="truth ${ok ? "ok" : "bad"}">typed: ${e.truth}</span>`; }
     return `<li><span class="t">${e.wall}</span><span class="c" style="color:${COLORS[e.cls]}">${e.cls}</span><span class="d">${short(e)} ${truth}</span></li>`;
   }).join("");
 }
