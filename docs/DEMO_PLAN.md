@@ -42,6 +42,22 @@ then close the monitor. Keys `u` and `e` switch the ultrasonic and the BME680 of
 4. Carry (IN TRANSIT), tilt 40 deg for 2 s (TILTED), lift the lid 1 cm (SNEAK PEEK), lid off (LID OPEN), drop 20 cm (FREE FALL, then DROPPED).
 5. Alcohol wipe or hand sanitiser next to the open box for 10 s (AIR), breathe into it (HUMID).
 
+## Update Dec 7 (night): is the tree needed at all?
+
+Checked on S1 + S2 with `tools/compare_models.py` (every session tested by models trained on the other):
+
+| Model | S1 held out | S2 held out |
+|---|---|---|
+| Three hand rules, round numbers, no training (free fall > 0.10 s, tilt > 60 deg, light > 300) | 100% | 100% |
+| Depth-3 tree, 7 features (the demo model) | 87.5% | 100% |
+| Random forest, 12 features | 95.8% | 100% |
+
+So on clean trial events the learned models add nothing. The classes are far apart (closest pair: firm setdown 0.08 s of
+free fall, drop10 0.11 s). That is a property of our protocol, not of package handling. The edge-case session in
+`docs/TRIAL_SHEET.md` is there to find where the thresholds break. We report whatever comes out, also if the rules win.
+`features.py` now also writes n_impacts, ff_runs, pre_motion_g and settle_s. The 7 original features, the labels and the
+demo tree are unchanged (checked: old columns identical, `--check` passes, S1 -> S2 still 100%).
+
 ---
 
 Earlier notes (Dec 7, afternoon):

@@ -203,7 +203,9 @@ function showProgress(d) {
   el.innerHTML = `Event in progress (${d.duration_s.toFixed(1)} s) · tree on the event so far: <b style="color:${COLORS[d.cls]}">${d.cls}</b>${extra}`;
 }
 const TRUTH_CLS = { carry: "NORMAL", setdown: "NORMAL", stairs: "NORMAL", clap: "NORMAL", bright: "NORMAL", hold: "NORMAL", band: "NORMAL",
-  drop10: "DROP", drop20: "DROP", drop30: "DROP", dropedge: "DROP", tipside: "TIP", tipflip: "TIP", open: "OPEN", openquiet: "OPEN", peek: "PEEK", tilt: "TILT" };
+  drop10: "DROP", drop20: "DROP", drop30: "DROP", dropedge: "DROP", tipside: "TIP", tipflip: "TIP", open: "OPEN", openquiet: "OPEN", peek: "PEEK", tilt: "TILT",
+  dropsoft: "DROP", drop5: "DROP", dropwalk: "DROP", toss: "DROP", slam: "NORMAL", shake: "NORMAL", knock: "NORMAL",
+  tipslow: "TIP", tipback: "TIP", openhold: "OPEN", opendim: "OPEN" };
 
 function renderReport() {
   const shown = events.filter(e => e.n > clearedAt);
