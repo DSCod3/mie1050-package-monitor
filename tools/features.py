@@ -81,7 +81,8 @@ G = 9.81
 
 CLASS = {"carry": "NORMAL", "setdown": "NORMAL", "stairs": "NORMAL", "clap": "NORMAL", "bright": "NORMAL", "hold": "NORMAL", "band": "NORMAL",
          "drop10": "DROP", "drop20": "DROP", "drop30": "DROP", "dropedge": "DROP",
-         "tipside": "TIP", "tipflip": "TIP", "open": "OPEN", "openquiet": "OPEN"}
+         "tipside": "TIP", "tipflip": "TIP", "open": "OPEN", "openquiet": "OPEN",
+         "peek": "PEEK", "tilt": "TILT"}      # peek / tilt test the live-demo rules. train_tree.py only keeps NORMAL, DROP, TIP, OPEN
 
 
 def load(path):

@@ -1,5 +1,51 @@
 # Demo plan (Dec 9)
 
+## Update Dec 7 (evening): live states, anytime tree, contents and environment
+
+Branch `dhruv/live-states`. Written without the board: the page and the detector were tested on replays
+(S1, S2 and a synthetic file), the firmware only passed a syntax check. **Flash and test before trusting it.**
+
+**Why:** with the board, the label only appeared when the event had ended (2 s of quiet, and for a lid left
+off about 10 s). Now the page has two layers:
+
+| Layer | What it shows | How fast |
+|---|---|---|
+| Live state | motion (AT REST / IN TRANSIT / FREE FALL), orientation (UPRIGHT / TILTED / TIPPED OVER), lid (CLOSED / PEEK / OPEN), contents (SECURE / SHIFTED / EMPTY), environment (OK / HOT / COLD / HUMID / AIR) | 0.1 s (0.3 s for TILTED and PEEK) |
+| Anytime tree | the same features and the same tree thresholds, tested on the event so far, 4 times per second. A crossed threshold raises the alert at once | about 0.25 s after the threshold is crossed |
+| Finished event | the depth-3 tree, exactly as before (`--check` still passes, S2 replay still 71/71) | when the event ends |
+
+On the S1 + S2 replays the alert comes a median of 7.7 s (OPEN), 7.3 s (TIP) and 2.3 s (DROP) earlier than the old label.
+
+Any alert turns the **package verdict** from ACCEPT to INSPECT until "New package" is pressed.
+
+**Rules, not trained classes** (no labelled data yet, say so in the demo):
+- **TILTED:** above `--tilt-warn` (30 deg) for `--tilt-hold` (1.5 s). On the 75 NORMAL events of S1 + S2 this gives 2 false alarms
+  (hand carrying reaches 43 deg for a moment). 35 deg for 2 s gives 0. The tree's TIP (above 66 deg) is unchanged.
+- **PEEK:** light between +25 counts (the detector's own light threshold) and the tree's OPEN threshold (+384). No event of S1 + S2 falls in this band
+  (closed-box events reach +1 at most, openings start at +767), so the band is empty in the training data.
+- **Contents:** ultrasonic distance into the payload bay. "set empty" with the bay empty, "set loaded" with the payload in (also taken by itself at start-up).
+  SHIFTED = more than `--us-tol` (8 mm) from the start. EMPTY = within 8 mm of the empty distance. Untested: the bay is small and the echo may be messy.
+- **Environment:** BME680 once per second. HOT / COLD outside `--temp-min/--temp-max` (5 to 35 C), HUMID = +15 % since the start,
+  AIR = gas resistance 30 % under its level a minute ago (needs about 40 s of warm-up). The pressure is shown with the height change it implies (12 Pa per metre).
+
+**To record test events for the rules:** labels `peek` and `tilt` were added to capture.py and features.py (train_tree.py ignores them).
+
+**Firmware (`package_logger.ino`):** the CSV row is unchanged. The slow sensors go out on their own line 5 times per second:
+`E,time_ms,us_mm,temp_C,rh_pct,press_Pa,gas_ohm,env_seq`. capture.py saves them in `<test>_env.csv`, live_demo.py `--save NAME` in `NAME_env.csv`.
+After flashing: open the Serial Monitor, press `b` (rate check prints the ping time and the BME680 values), check there are no `# OVERTIME` lines,
+then close the monitor. Keys `u` and `e` switch the ultrasonic and the BME680 off if they cause late rows. The gas heater warms the BME680 by a few degrees.
+
+**First test with the board (15 min):**
+1. Flash, press `b`, look at the E lines.
+2. `python tools/live_demo.py --port COMx --save TEST_dec8`, open http://localhost:8000.
+3. Bay empty: "set empty". Payload in: "set loaded". Take the payload out: EMPTY within 2 s?
+4. Carry (IN TRANSIT), tilt 40 deg for 2 s (TILTED), lift the lid 1 cm (SNEAK PEEK), lid off (LID OPEN), drop 20 cm (FREE FALL, then DROPPED).
+5. Alcohol wipe or hand sanitiser next to the open box for 10 s (AIR), breathe into it (HUMID).
+
+---
+
+Earlier notes (Dec 7, afternoon):
+
 Status (Dec 7): **ideas 1 and 2 are built** in `tools/live_demo.py` + `tools/live_demo.html`. Not yet tried with the board.
 
 ## How to run it

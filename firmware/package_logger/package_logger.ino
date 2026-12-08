@@ -30,7 +30,25 @@
       mic_raw    first microphone reading of the burst, ADC counts
       mic_pp     max - min of the burst, ADC counts
 
+  Slow sensors, added Dec 7 for the live demo (payload and environment states):
+    - ultrasonic range (HC-SR04 type, trigger 40, echo 39), one ping every US_EVERY_N samples (5 Hz).
+      It looks into the payload bay, so the distance says if the contents are there and if they moved.
+      The ping runs AFTER the CSV row is printed and has a short timeout, so it cannot delay a sample.
+      The microphone burst is skipped on a ping sample to leave time for it (the mic values repeat).
+    - BME680 (I2C 0, 0x76): temperature, humidity, pressure and gas resistance once per second,
+      read without blocking (beginReading / endReading), same pattern as ride_logger.ino.
+    These do NOT change the CSV row. They go out on their own line, 5 times per second:
+      E,time_ms,us_mm,temp_C,rh_pct,press_Pa,gas_ohm,env_seq
+        us_mm    distance in mm (343 m/s), -1 if no echo within US_TIMEOUT_US
+        env_seq  counts BME680 readings (0 = none yet, the four values are then 0)
+    capture.py saves these lines to <test>_env.csv, live_demo.py uses them for the contents and
+    environment tiles. features.py and the tree never see them, so the Dec 5-6 results are unchanged.
+    NOT YET RUN ON THE BOARD (written Dec 7 without the board). After flashing: press b once, check
+    that there are no OVERTIME lines, and check the E lines look sensible. Keys u and e switch them off.
+
   Serial keys:
+    u   ultrasonic pings on / off
+    e   BME680 readings on / off
     b   rate check: times the accelerometer read, one microphone burst, one light read, one row
         print and one display update. RUN THIS ONCE AFTER FLASHING. The sum must stay well under 10 ms.
     l   display updates on / off
@@ -56,6 +74,7 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7789.h>
 #include <Adafruit_ADS1X15.h>
+#include <Adafruit_BME680.h>
 #include "SparkFun_BMA400_Arduino_Library.h"
 
 // ---------------------------------------------------------------------------
@@ -67,6 +86,10 @@ const int MIC_BURST = 4;                        // microphone readings per sampl
 const int LIGHT_EVERY_N = 10;                   // one light reading every 10 samples = 10 Hz
 const int LCD_EVERY_N_SAMPLES = 100;            // one redraw per second, only if the display is on
 const uint32_t I2C_CLOCK_HZ = 400000;
+const int US_EVERY_N = 20;                      // one ultrasonic ping every 20 samples = 5 Hz
+const int US_PHASE = 5;                         // which of the 20 samples carries the ping (5 is never a light sample)
+const unsigned long US_TIMEOUT_US = 6000;       // longest wait for the echo: 6 ms is about 1 m, the payload bay is 0.11 m
+const unsigned long ENV_PERIOD_MS = 1000;       // one BME680 reading per second
 const bool LCD_ON_AT_START = false;             // a redraw takes about 50 ms, so it is off while recording
 
 // ADS1015 channels (UoT-MIE1050 Pinout sheet). The on-board mic (ch 0) was found dead on Nov 29.
@@ -84,6 +107,9 @@ const uint8_t ADC_CH_LIGHT = 2;
 #define TFT_DC 48
 #define LED_PIN 19
 #define BUZZER_PIN 7
+#define ULTRASONIC_TRIGGER 40
+#define ULTRASONIC_ECHO 39
+#define BME_ADDR 0x76
 
 // ---------------------------------------------------------------------------
 // Hardware objects and state
@@ -92,9 +118,21 @@ const uint8_t ADC_CH_LIGHT = 2;
 Adafruit_ST7789 tft(TFT_CS, TFT_DC, TFT_RST);
 Adafruit_ADS1015 ads;
 BMA400 accelerometer;
+Adafruit_BME680 bme;
 
 bool bmaConnected = false;
 bool adsConnected = false;
+bool bmeConnected = false;
+bool usEnabled = true;
+bool envEnabled = true;
+
+// Latest slow-sensor values, sent on the E line
+int usMm = -1;
+float envT = 0, envRH = 0, envP = 0;
+unsigned long envGas = 0, envSeq = 0;
+bool bmeBusy = false;
+unsigned long bmeReadyAtMs = 0, lastEnvStartMs = 0;
+int16_t lastMicFirst = 0, lastMicPp = 0;
 bool lcdEnabled = LCD_ON_AT_START;
 
 unsigned long nextSampleUs = 0;
@@ -109,6 +147,36 @@ unsigned long lightSeq = 0;
 const adsGain_t GAINS[3] = {GAIN_ONE, GAIN_TWO, GAIN_FOUR};   // +/-4.096 V, +/-2.048 V, +/-1.024 V
 const char* GAIN_NAMES[3] = {"1x (4.096 V)", "2x (2.048 V)", "4x (1.024 V)"};
 int gainIndex = 0;
+
+// One ultrasonic ping. Blocks for the echo time (about 0.7 ms in the box), never longer than US_TIMEOUT_US.
+int readUltrasonicMm() {
+  digitalWrite(ULTRASONIC_TRIGGER, LOW);
+  delayMicroseconds(3);
+  digitalWrite(ULTRASONIC_TRIGGER, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(ULTRASONIC_TRIGGER, LOW);
+  const unsigned long us = pulseIn(ULTRASONIC_ECHO, HIGH, US_TIMEOUT_US);
+  if (us == 0) return -1;
+  return (int)lroundf(us * 0.1715f);            // 343 m/s, there and back: mm = us * 0.343 / 2
+}
+
+// BME680 without blocking: start a reading when one is due, collect it when it is ready.
+void serviceBme(unsigned long nowMs) {
+  if (!bmeConnected || !envEnabled) return;
+  if (!bmeBusy) {
+    if (nowMs - lastEnvStartMs >= ENV_PERIOD_MS) {
+      const unsigned long readyAt = bme.beginReading();   // millis() when the result will be ready, 0 on failure
+      if (readyAt != 0) { bmeReadyAtMs = readyAt; bmeBusy = true; }
+      lastEnvStartMs = nowMs;
+    }
+  } else if ((long)(millis() - bmeReadyAtMs) >= 0) {
+    if (bme.endReading()) {                               // the result is ready, so this only reads registers
+      envT = bme.temperature; envRH = bme.humidity; envP = (float)bme.pressure; envGas = bme.gas_resistance;
+      envSeq++;
+    }
+    bmeBusy = false;
+  }
+}
 
 // Microphone burst: first reading and peak-to-peak
 void readMicBurst(int16_t &first, int16_t &pp) {
@@ -200,6 +268,20 @@ void rateCheck() {
   Serial.printf("# worst-case period without display: %lu us of %lu us\n", accelUs + micUs + lightUs + rowUs, SAMPLE_PERIOD_US);
   Serial.println("# RATE CHECK end. If the worst case is above about 7000 us, lower MIC_BURST.");
 
+  if (usEnabled) {
+    unsigned long worstUs = 0; int mm = -1;
+    for (int i = 0; i < 5; i++) {
+      const unsigned long t1 = micros();
+      mm = readUltrasonicMm();
+      const unsigned long d = micros() - t1;
+      if (d > worstUs) worstUs = d;
+      delay(60);
+    }
+    Serial.printf("# ultrasonic ping: worst %lu us of 5, last distance %d mm (-1 = no echo)\n", worstUs, mm);
+  }
+  Serial.printf("# BME680: %s, readings so far %lu, T %.2f C, RH %.1f %%, P %.0f Pa, gas %lu ohm\n",
+                bmeConnected ? "connected" : "NOT detected", envSeq, envT, envRH, envP, envGas);
+
   nextSampleUs = micros() + SAMPLE_PERIOD_US;
   lastSampleUs = micros();
 }
@@ -245,6 +327,9 @@ void setup() {
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW);      // keep the LED off: it sits in front of the light sensor
   digitalWrite(BUZZER_PIN, LOW);
+  pinMode(ULTRASONIC_TRIGGER, OUTPUT);
+  pinMode(ULTRASONIC_ECHO, INPUT);
+  digitalWrite(ULTRASONIC_TRIGGER, LOW);
 
   SPIClass* fspi = new SPIClass(FSPI);
   fspi->begin(36, 37, 35);
@@ -293,11 +378,24 @@ void setup() {
     ads.setDataRate(RATE_ADS1015_3300SPS);                          // shortest conversion, about 0.3 ms
   }
 
+  bmeConnected = bme.begin(BME_ADDR);
+  if (!bmeConnected) Serial.println("# WARNING: BME680 not detected");
+  if (bmeConnected) {
+    bme.setTemperatureOversampling(BME680_OS_2X);
+    bme.setHumidityOversampling(BME680_OS_2X);
+    bme.setPressureOversampling(BME680_OS_4X);
+    bme.setIIRFilterSize(BME680_FILTER_SIZE_3);
+    bme.setGasHeater(320, 150);                                     // 320 C for 150 ms: the gas resistance needs the heater
+  }
+
+  Serial.printf("# slow sensors: ultrasonic every %d samples (timeout %lu us), BME680 %s every %lu ms (T, RH, P, gas). Sent as E lines.\n",
+                US_EVERY_N, US_TIMEOUT_US, bmeConnected ? "on" : "NOT DETECTED", ENV_PERIOD_MS);
+  Serial.println("# E line: E,time_ms,us_mm,temp_C,rh_pct,press_Pa,gas_ohm,env_seq");
   Serial.printf("# package_logger: sample_period_us=%lu mic_burst=%d light_every_n=%d i2c_hz=%lu\n",
                 SAMPLE_PERIOD_US, MIC_BURST, LIGHT_EVERY_N, (unsigned long)I2C_CLOCK_HZ);
   Serial.printf("# accel: +/-16 g, ODR 200 Hz, filter 0.24 x ODR (48 Hz), OSR 3. adc: gain %s, 3300 SPS, mic ch %d, light ch %d\n",
                 GAIN_NAMES[gainIndex], ADC_CH_MIC, ADC_CH_LIGHT);
-  Serial.println("# keys: b = rate check, l = display on/off, g = ADC gain, c = channel scan, m = next mic channel. Keep the box still for the first 2 s.");
+  Serial.println("# keys: b = rate check, l = display on/off, g = ADC gain, c = channel scan, m = next mic channel, u = ultrasonic on/off, e = BME680 on/off. Keep the box still for the first 2 s.");
   Serial.println("time_ms,dt_us,ax_g,ay_g,az_g,light,light_seq,mic_raw,mic_pp");
 
   lastSampleUs = micros();
@@ -317,6 +415,8 @@ void loop() {
       do { ADC_CH_MIC = (ADC_CH_MIC + 1) % 4; } while (ADC_CH_MIC == ADC_CH_LIGHT);
       Serial.printf("# mic channel now %d\n", ADC_CH_MIC);
     }
+    if (c == 'u') { usEnabled = !usEnabled; Serial.printf("# ultrasonic pings %s\n", usEnabled ? "on" : "off"); }
+    if (c == 'e') { envEnabled = !envEnabled; Serial.printf("# BME680 readings %s\n", envEnabled ? "on" : "off"); }
     if (c == 'l') { lcdEnabled = !lcdEnabled; Serial.printf("# display updates %s\n", lcdEnabled ? "on" : "off"); }
     if (c == 'g' && adsConnected) {
       gainIndex = (gainIndex + 1) % 3;
@@ -350,10 +450,11 @@ void loop() {
     az = accelerometer.data.accelZ;
   }
 
-  // 2. Microphone burst every sample, light every 10th sample
-  int16_t micFirst = 0, micPp = 0;
+  // 2. Microphone burst every sample (not on an ultrasonic sample), light every 10th sample
+  const bool pingNow = usEnabled && (sampleCount % US_EVERY_N == US_PHASE);
+  int16_t micFirst = lastMicFirst, micPp = lastMicPp;
   if (adsConnected) {
-    readMicBurst(micFirst, micPp);
+    if (!pingNow) { readMicBurst(micFirst, micPp); lastMicFirst = micFirst; lastMicPp = micPp; }
     if (sampleCount % LIGHT_EVERY_N == 0) {
       lightCounts = ads.readADC_SingleEnded(ADC_CH_LIGHT);
       lightSeq++;
@@ -363,7 +464,14 @@ void loop() {
   // 3. One CSV row
   Serial.printf("%lu,%lu,%.4f,%.4f,%.4f,%d,%lu,%d,%d\n", millis(), dtUs, ax, ay, az, lightCounts, lightSeq, micFirst, micPp);
 
-  // 4. Display once per second, only if switched on
+  // 4. Slow sensors, after the row so they cannot delay it. One E line 5 times per second.
+  if (pingNow) usMm = readUltrasonicMm();
+  serviceBme(millis());
+  if (sampleCount % US_EVERY_N == US_PHASE) {
+    Serial.printf("E,%lu,%d,%.2f,%.1f,%.0f,%lu,%lu\n", millis(), usEnabled ? usMm : -1, envT, envRH, envP, envGas, envSeq);
+  }
+
+  // 5. Display once per second, only if switched on
   sampleCount++;
   if (lcdEnabled && sampleCount % LCD_EVERY_N_SAMPLES == 0) updateDisplay(ax, ay, az, micPp, dtUs);
 }
