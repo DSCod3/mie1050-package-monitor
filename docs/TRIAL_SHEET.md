@@ -117,17 +117,18 @@ except for `peek`, `openhold` and `opendim`, where the band is already off.
 | `drop5` | DROP | Drop 5 cm onto the base |
 | `dropwalk` | DROP | Walk three steps with the box, drop it 20 cm onto the base without stopping first |
 | `toss` | DROP | Toss it up about 15 cm and catch it, then put it down gently |
-| `slam` | NORMAL | Put it down hard, from the hand, without letting go |
-| `shake` | NORMAL | Lift it and shake it up and down hard for 2 s, put it down gently |
+| `slam` | NORMAL (rule: ROUGH) | Put it down hard, from the hand, without letting go |
+| `shake` | NORMAL (rule: ROUGH) | Lift it and shake it up and down hard for 2 s, put it down gently |
 | `knock` | NORMAL | Knock twice on the table next to the box. If no event is detected the label is not used: that is fine |
 | `tipslow` | TIP | Lay it on its side slowly, taking about 5 s, leave it 3 s, stand it back up |
 | `tipback` | TIP | Tip it onto its side and straight back up, within 2 s |
 | `openhold` | OPEN | Pick the box up and take the lid off while holding it, lid back on, put it down |
 | `opendim` | OPEN | Room lights off (screen light only), lid off 3 s, lid on |
 | `peek` | PEEK (rule) | Lift one edge of the lid about 1 cm for 3 s, close it |
-| `tilt` | TILT (rule) | Tilt the box to about 40 degrees, hold 3 s, set it flat |
+| `tilt` | TILT (rule) | Tilt the box to about 45 degrees, hold 3 s, set it flat |
 
 `peek` and `tilt` test the live-demo rules. `train_tree.py` and `compare_models.py` ignore them.
+`slam` and `shake` are NORMAL for the four-class comparison, and the live page should show them as ROUGH HANDLING.
 
 Order (seed 8, 3 of each case plus 6 clean events):
 

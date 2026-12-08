@@ -24,6 +24,7 @@ Two layers (Dec 7, after the first test with the board showed the event label ca
   1. LIVE STATE, 10 times per second, no waiting for the event to end:
        motion       AT REST / IN TRANSIT / FREE FALL
        orientation  UPRIGHT / TILTED (above --tilt-warn for 0.3 s) / TIPPED OVER (above the tree's tilt threshold)
+       ROUGH HANDLING in the headline for 3 s after a hard impact or shaking without a drop
        lid          CLOSED / PEEK (some light, below the tree's OPEN threshold) / OPEN
        contents     SECURE / SHIFTED / EMPTY, from the ultrasonic distance into the payload bay
        environment  OK / HOT / COLD / HUMID / AIR, from the BME680 (temperature, humidity, gas resistance)
@@ -34,7 +35,7 @@ Two layers (Dec 7, after the first test with the board showed the event label ca
      When the event ends, the tree classifies it exactly as before (that part is unchanged and --check
      still compares it with features.py).
 Alerts are kept until "New package" is pressed, and any alert turns the verdict from ACCEPT to INSPECT.
-PEEK, TILTED, contents and environment are threshold RULES on top of the tree, not trained classes:
+PEEK, TILTED, ROUGH, contents and environment are threshold RULES on top of the tree, not trained classes:
 there is no labelled data for them yet (record 'peek' and 'tilt' events with capture.py to test them).
 
 The slow sensors come from the board as extra lines (E,time_ms,us_mm,temp_C,rh_pct,press_Pa,gas_ohm,env_seq).
@@ -249,7 +250,7 @@ class Engine:
 
     def __init__(self, hub, clf, truth=None, opt=None):
         self.hub, self.clf, self.truth = hub, clf, truth or {}
-        self.opt = opt or argparse.Namespace(tilt_warn=30.0, tilt_hold=1.5, temp_min=5.0, temp_max=35.0, rh_rise=15.0, gas_drop=0.30, us_tol=8.0)
+        self.opt = opt or argparse.Namespace(tilt_warn=35.0, tilt_hold=2.0, rough_g=7.0, rough_impacts=3, temp_min=5.0, temp_max=35.0, rh_rise=15.0, gas_drop=0.30, us_tol=8.0)
         self.thr, missing = tree_thresholds(clf)
         self.cfg = {"empty_mm": None, "loaded_mm": None}
         if CONFIG.exists():
@@ -271,7 +272,7 @@ class Engine:
         self.moving = collections.deque(maxlen=70); self.in_transit = False
         self.ff_run = self.tilt_run = self.tip_run = self.peek_run = 0
         self.ev_start = None; self.ev_tilt_run = self.ev_peek_run = 0; self.ev_tilt_peak = 0.0
-        self.drop_wall = 0.0
+        self.drop_wall = self.rough_wall = 0.0
         self.us = collections.deque(maxlen=5); self.us_last_ms = None; self.auto_tare = True
         self.c_state, self.c_since, self.c_episode = "NO DATA", 0.0, 0
         self.env, self.env0, self.gas_hist, self.gas_low, self.e_episode = None, None, collections.deque(maxlen=90), 0, 0
@@ -302,6 +303,12 @@ class Engine:
             h = drop_cm(float(f["freefall_s"]))
             self.alert(key, "drop", "DROP", f"Dropped about {h:.0f} cm ({'MAJOR' if h >= MAJOR_DROP_CM else 'minor'}), free fall {f['freefall_s']:.2f} s", refresh=True)
             if self.prov != "DROP": self.drop_wall = time.monotonic()
+        elif f["peak_g"] > self.opt.rough_g or f["n_impacts"] >= self.opt.rough_impacts:      # rule: hard, but not a drop
+            n0 = len(self.alerts)
+            text = (f"Shaken: {int(f['n_impacts'])} impacts, up to {f['peak_g']:.1f} g, no drop" if f["n_impacts"] >= self.opt.rough_impacts
+                    else f"Hard impact of {f['peak_g']:.1f} g without a drop (limit {self.opt.rough_g:g} g)")
+            self.alert(key, "rough", "ROUGH", text, refresh=True)
+            if len(self.alerts) > n0: self.rough_wall = time.monotonic()
         if f["tilt_max_deg"] > self.thr["tilt_max_deg"]:
             self.alert(key, "orient", "TIPPED", f"Tipped over, {f['tilt_max_deg']:.0f} deg from upright")
         if f["light_rise"] > self.thr["light_rise"]:
@@ -314,16 +321,18 @@ class Engine:
         x = [float(f[c]) for c in FUSION]
         tree_cls = str(self.clf.predict(np.array([x]))[0])
         self.check_tree_alerts(f, s)
-        cls = tree_cls                      # shown class: the tree, refined by two rules when the tree says NORMAL
+        cls = tree_cls                      # shown class: the tree, refined by three rules when the tree says NORMAL
         if tree_cls == "NORMAL":
-            if PEEK_THR <= f["light_rise"] <= self.thr["light_rise"]:
+            if f["peak_g"] > self.opt.rough_g or f["n_impacts"] >= self.opt.rough_impacts:
+                cls = "ROUGH"
+            elif PEEK_THR <= f["light_rise"] <= self.thr["light_rise"]:
                 cls = "PEEK"; self.alert(s, "lid", "PEEK", f"Lid lifted a little (peek), light +{f['light_rise']:.0f} counts")
             elif self.ev_start == s and self.ev_tilt_run / F.FS >= self.opt.tilt_hold:
                 cls = "TILT"; self.alert(s, "orient", "TILTED", f"Tilted {self.ev_tilt_peak:.0f} deg for {self.ev_tilt_run / F.FS:.1f} s (limit {self.opt.tilt_warn:.0f} deg)", refresh=True)
         self.n += 1; self.prov = None
         msg = {"type": "event", "n": self.n, "cls": cls, "tree_cls": tree_cls, "t_start": float(f["t_start"]), "t_end": float(f["t_end"]),
                "wall": time.strftime("%H:%M:%S"), "board_end_ms": int(f["board_end_ms"]),
-               "freefall_s": float(f["freefall_s"]), "drop_cm": round(drop_cm(float(f["freefall_s"])), 1), "peak_g": float(f["peak_g"]),
+               "freefall_s": float(f["freefall_s"]), "drop_cm": round(drop_cm(float(f["freefall_s"])), 1), "peak_g": float(f["peak_g"]), "n_impacts": int(f["n_impacts"]),
                "tilt_max_deg": float(f["tilt_max_deg"]), "motion_rms_g": float(f["motion_rms_g"]),
                "duration_s": float(f["duration_s"]), "light_rise": float(f["light_rise"]), "light_fall": float(f["light_fall"]),
                "tilt_hold_s": round(self.ev_tilt_run / F.FS, 1) if self.ev_start == s else 0.0,
@@ -471,6 +480,7 @@ class Engine:
         # headline: the most serious thing that is true right now
         if motion == "FREE FALL": head, hcls = "FREE FALL", "DROP"
         elif nowm - self.drop_wall < 3.0: head, hcls = "DROPPED", "DROP"
+        elif nowm - self.rough_wall < 3.0: head, hcls = "ROUGH HANDLING", "ROUGH"
         elif lid == "OPEN": head, hcls = "LID OPEN", "OPEN"
         elif lid == "PEEK": head, hcls = "SNEAK PEEK", "PEEK"
         elif orient == "TIPPED OVER": head, hcls = "TIPPED OVER", "TIP"
@@ -493,7 +503,7 @@ class Engine:
             d = round(float(np.median(vals)), 1) if len(vals) >= 3 else None
             if c == "reset":
                 self.alerts = []; self.n = 0; self.env0 = dict(self.env) if self.env else None; self.gas_low = 0
-                self.c_episode += 1; self.e_episode += 1; self.drop_wall = 0.0
+                self.c_episode += 1; self.e_episode += 1; self.drop_wall = self.rough_wall = 0.0
                 if d is not None: self.cfg["loaded_mm"] = d
                 self.hub.push({"type": "reset"}); self.push_alerts(); print("  New package: alerts cleared.")
             elif c in ("cal_empty", "cal_loaded") and d is not None:
@@ -722,8 +732,11 @@ def main():
     ap.add_argument("--save", metavar="NAME", help="live: also save the raw stream to data/NAME.csv")
     ap.add_argument("--train", nargs="+", default=DEFAULT_TRAIN, help="feature tables the tree is trained on")
     ap.add_argument("--http", type=int, default=8000, help="web page port")
-    ap.add_argument("--tilt-warn", type=float, default=30.0, help="TILTED above this angle (deg). 30 deg for 1.5 s gave 2 false alarms in the 75 NORMAL events of S1+S2, 35 deg for 2 s gave 0")
-    ap.add_argument("--tilt-hold", type=float, default=1.5, help="seconds above --tilt-warn before the TILTED alert")
+    ap.add_argument("--tilt-warn", type=float, default=35.0, help="TILTED above this angle (deg). 35 deg for 2 s gave 0 false alarms in the 75 NORMAL events of S1+S2, 30 deg for 1.5 s gave 2")
+    ap.add_argument("--tilt-hold", type=float, default=2.0, help="seconds above --tilt-warn before the TILTED alert")
+    ap.add_argument("--rough-g", type=float, default=7.0, help="ROUGH HANDLING: an impact above this many g without a drop. In S1+S2 the non-drop events stay under 5.4 g, "
+                    "except three firm S1 setdowns (8.3 to 9.9 g). Provisional until the slam / shake events are recorded")
+    ap.add_argument("--rough-impacts", type=int, default=3, help="ROUGH HANDLING: this many impacts above 2 g in one event without a drop (shaking). No non-drop event of S1+S2 has 3")
     ap.add_argument("--temp-min", type=float, default=5.0); ap.add_argument("--temp-max", type=float, default=35.0)
     ap.add_argument("--rh-rise", type=float, default=15.0, help="humidity rise (percent points) since the start that raises the HUMID alert")
     ap.add_argument("--gas-drop", type=float, default=0.30, help="fall of the gas resistance (fraction of its level a minute ago) that raises the AIR alert")
@@ -749,7 +762,8 @@ def main():
         truth = truth_labels(path)
     engine = Engine(hub, clf, truth, a)
     print(f"Live thresholds from the tree: free fall > {engine.thr['freefall_s']:.3f} s, tilt > {engine.thr['tilt_max_deg']:.0f} deg, "
-          f"light > +{engine.thr['light_rise']:.0f}. Rules: tilt warning > {a.tilt_warn:g} deg for {a.tilt_hold:g} s, peek > +{PEEK_THR:g}.")
+          f"light > +{engine.thr['light_rise']:.0f}. Rules: tilt warning > {a.tilt_warn:g} deg for {a.tilt_hold:g} s, peek > +{PEEK_THR:g}, "
+          f"rough > {a.rough_g:g} g or {a.rough_impacts} impacts without a drop.")
     if a.port:
         hub.status["source"] = a.port
         threading.Thread(target=run_serial, args=(engine, hub, a.port, a.baud, a.save), daemon=True).start()
