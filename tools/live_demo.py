@@ -20,9 +20,32 @@ The tree is trained at start-up on --train (default: S1 blue + S2 blue, the cand
 notebook) and printed, so you can check it uses light_rise for OPEN.
 In replay mode the label typed during the recording is shown next to each decision.
 
+Two layers (Dec 7, after the first test with the board showed the event label came too late):
+  1. LIVE STATE, 10 times per second, no waiting for the event to end:
+       motion       AT REST / IN TRANSIT / FREE FALL
+       orientation  UPRIGHT / TILTED (above --tilt-warn for 0.3 s) / TIPPED OVER (above the tree's tilt threshold)
+       lid          CLOSED / PEEK (some light, below the tree's OPEN threshold) / OPEN
+       contents     SECURE / SHIFTED / EMPTY, from the ultrasonic distance into the payload bay
+       environment  OK / HOT / COLD / HUMID / AIR, from the BME680 (temperature, humidity, gas resistance)
+  2. ANYTIME TREE: while an event is still going on, the features of the event so far are computed
+     4 times per second with the same features.py code and tested against the tree's own thresholds
+     (free fall, tilt, light). The three features are running maxima, so a threshold that is crossed stays
+     crossed: the alert can be raised at once and the final decision cannot take it back.
+     When the event ends, the tree classifies it exactly as before (that part is unchanged and --check
+     still compares it with features.py).
+Alerts are kept until "New package" is pressed, and any alert turns the verdict from ACCEPT to INSPECT.
+PEEK, TILTED, contents and environment are threshold RULES on top of the tree, not trained classes:
+there is no labelled data for them yet (record 'peek' and 'tilt' events with capture.py to test them).
+
+The slow sensors come from the board as extra lines (E,time_ms,us_mm,temp_C,rh_pct,press_Pa,gas_ohm,env_seq).
+With the old firmware there are no E lines and the contents / environment tiles just say "no data".
+Contents calibration: with the bay EMPTY press "set empty" on the page, with the payload in press
+"set loaded". Both are saved in tools/demo_config.json. The loaded distance is also taken by itself
+2 s after start-up and on "New package".
+
 Needs: pip install pyserial numpy pandas scikit-learn
 """
-import argparse, json, sys, threading, time
+import argparse, collections, json, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -39,6 +62,30 @@ ROOT = HERE.parent
 DEFAULT_TRAIN = ["data/S1_camilo_blue_all_features.csv", "data/S2_camilo_blue_features.csv"]
 COLS = ["time_ms", "ax_g", "ay_g", "az_g", "light", "mic_pp"]
 GAP_N = int(max(F.MERGE_S, F.END_QUIET_S) * F.FS)      # quiet samples after which an event is finished
+ENV_COLS = ["time_ms", "us_mm", "temp_C", "rh_pct", "press_Pa", "gas_ohm", "env_seq"]
+CONFIG = HERE / "demo_config.json"
+FF_T0 = 0.0185          # s added to the measured free fall before h = g t^2 / 2 (fitted on the 26 drop10/20/30 events
+                        # of S1 + S2 blue: 11 / 21 / 27 cm instead of 8 / 18 / 23 cm. Training data, not a blind test)
+MAJOR_DROP_CM = 15.0
+PEEK_THR = F.LIGHT_THR  # counts above the closed-box light level: the detector sees it, the tree does not call it OPEN
+DEFAULT_THR = {"freefall_s": 0.095, "tilt_max_deg": 66.0, "light_rise": 384.0}
+
+
+def tree_thresholds(clf):
+    """The first threshold the tree uses for each physical cue (so the live rules use the trained numbers)."""
+    thr = dict(DEFAULT_THR)
+    t = clf.tree_
+    seen = set()
+    for k in range(t.node_count):
+        if t.children_left[k] != -1:
+            name = FUSION[t.feature[k]]
+            if name in thr and name not in seen:
+                thr[name] = float(t.threshold[k]); seen.add(name)
+    return thr, sorted(set(DEFAULT_THR) - seen)
+
+
+def drop_cm(freefall_s):
+    return 0.5 * F.G * (freefall_s + FF_T0) ** 2 * 100 if freefall_s > 0 else 0.0
 
 
 class StreamDetector:
@@ -174,6 +221,7 @@ class Hub:
         self.points = []                    # recent point batches, for a page that connects late
         self.events = []
         self.status = {"type": "status", "state": "starting", "source": "", "rows": 0}
+        self.latest = {}
 
     def push(self, msg):
         with self.cond:
@@ -184,49 +232,285 @@ class Hub:
                 self.events.append(msg)
             elif msg["type"] == "status":
                 self.status = msg
+            elif msg["type"] in ("live", "alerts", "setup", "progress"):
+                self.latest[msg["type"]] = msg
+            elif msg["type"] == "reset":
+                self.events = []; self.latest.pop("progress", None)
             self.msgs.append((self.seq, json.dumps(msg))); self.msgs = self.msgs[-2000:]
             self.cond.notify_all()
 
     def snapshot(self):
         with self.cond:
-            return self.seq, [self.status] + self.points + self.events
+            return self.seq, [self.status] + self.points + list(self.latest.values()) + self.events
 
 
 class Engine:
-    def __init__(self, hub, clf, truth=None, save=None):
-        self.hub, self.clf, self.truth = hub, clf, truth or {}
-        self.det = StreamDetector(self.on_event)
-        self.pending, self.n, self.save = [], 0, save
-        self.t_last_push = 0.0
+    """Feeds the detector, classifies finished events with the tree, and keeps the live state and the alerts."""
 
+    def __init__(self, hub, clf, truth=None, opt=None):
+        self.hub, self.clf, self.truth = hub, clf, truth or {}
+        self.opt = opt or argparse.Namespace(tilt_warn=30.0, tilt_hold=1.5, temp_min=5.0, temp_max=35.0, rh_rise=15.0, gas_drop=0.30, us_tol=8.0)
+        self.thr, missing = tree_thresholds(clf)
+        self.cfg = {"empty_mm": None, "loaded_mm": None}
+        if CONFIG.exists():
+            try: self.cfg.update(json.loads(CONFIG.read_text()))
+            except Exception: pass
+        self.cmds = []                      # from the page (other thread): "reset", "cal_empty", "cal_loaded"
+        self.n = 0
+        self.alerts, self.alert_id = [], 0
+        self.new_detector()
+        self.hub.push({"type": "setup", "thr": self.thr, "tilt_warn": self.opt.tilt_warn, "tilt_hold": self.opt.tilt_hold,
+                       "peek": PEEK_THR, "major_cm": MAJOR_DROP_CM, "defaults_used": missing})
+        self.push_alerts()
+
+    # ---------------- detector life cycle
+    def new_detector(self):
+        self.det = StreamDetector(self.on_event)
+        self.pending, self.t_last_push, self.t_last_prog = [], 0.0, 0.0
+        self.dark = None                    # closed-box light level: the lowest rest level seen
+        self.moving = collections.deque(maxlen=70); self.in_transit = False
+        self.ff_run = self.tilt_run = self.tip_run = self.peek_run = 0
+        self.ev_start = None; self.ev_tilt_run = self.ev_peek_run = 0; self.ev_tilt_peak = 0.0
+        self.drop_wall = 0.0
+        self.us = collections.deque(maxlen=5); self.us_last_ms = None; self.auto_tare = True
+        self.c_state, self.c_since, self.c_episode = "NO DATA", 0.0, 0
+        self.env, self.env0, self.gas_hist, self.gas_low, self.e_episode = None, None, collections.deque(maxlen=90), 0, 0
+        self.prov = None
+
+    # ---------------- alerts
+    def alert(self, key, group, kind, text, sev="inspect", refresh=False):
+        """One alert per (key, group). A more serious kind replaces it (TILTED -> TIPPED, PEEK -> OPEN).
+        The same kind only replaces the text with refresh=True (the drop height while the box is still falling)."""
+        rank = {"PEEK": 1, "OPEN": 2, "TILTED": 1, "TIPPED": 2, "SHIFTED": 1, "EMPTY": 2}
+        for a in self.alerts:
+            if a["key"] == [str(key), group]:
+                if a["text"] == text or rank.get(kind, 1) < rank.get(a["kind"], 1): return
+                if a["kind"] == kind and not refresh: return
+                a.update(kind=kind, text=text, sev=sev); self.push_alerts(); return
+        self.alert_id += 1
+        self.alerts.append({"id": self.alert_id, "key": [str(key), group], "kind": kind, "text": text, "sev": sev,
+                            "wall": time.strftime("%H:%M:%S")})
+        print(f"  ALERT {kind}: {text}")
+        self.push_alerts()
+
+    def push_alerts(self):
+        self.hub.push({"type": "alerts", "verdict": "INSPECT" if self.alerts else "ACCEPT", "alerts": list(self.alerts)})
+
+    def check_tree_alerts(self, f, key):
+        """The tree's own thresholds, tested on the features of the event so far (or of the finished event)."""
+        if f["freefall_s"] > self.thr["freefall_s"]:
+            h = drop_cm(float(f["freefall_s"]))
+            self.alert(key, "drop", "DROP", f"Dropped about {h:.0f} cm ({'MAJOR' if h >= MAJOR_DROP_CM else 'minor'}), free fall {f['freefall_s']:.2f} s", refresh=True)
+            if self.prov != "DROP": self.drop_wall = time.monotonic()
+        if f["tilt_max_deg"] > self.thr["tilt_max_deg"]:
+            self.alert(key, "orient", "TIPPED", f"Tipped over, {f['tilt_max_deg']:.0f} deg from upright")
+        if f["light_rise"] > self.thr["light_rise"]:
+            self.alert(key, "lid", "OPEN", f"Lid opened, light +{f['light_rise']:.0f} counts")
+
+    # ---------------- finished event: the tree, unchanged
     def on_event(self, s, e):
         d, o, g0s, l0s = self.det.frame(s, e)
         f = F.features(d, [(s - o, e - o)], g0s, l0s).iloc[0]
         x = [float(f[c]) for c in FUSION]
-        cls = str(self.clf.predict(np.array([x]))[0])
-        self.n += 1
-        msg = {"type": "event", "n": self.n, "cls": cls, "t_start": float(f["t_start"]), "t_end": float(f["t_end"]),
+        tree_cls = str(self.clf.predict(np.array([x]))[0])
+        self.check_tree_alerts(f, s)
+        cls = tree_cls                      # shown class: the tree, refined by two rules when the tree says NORMAL
+        if tree_cls == "NORMAL":
+            if PEEK_THR <= f["light_rise"] <= self.thr["light_rise"]:
+                cls = "PEEK"; self.alert(s, "lid", "PEEK", f"Lid lifted a little (peek), light +{f['light_rise']:.0f} counts")
+            elif self.ev_start == s and self.ev_tilt_run / F.FS >= self.opt.tilt_hold:
+                cls = "TILT"; self.alert(s, "orient", "TILTED", f"Tilted {self.ev_tilt_peak:.0f} deg for {self.ev_tilt_run / F.FS:.1f} s (limit {self.opt.tilt_warn:.0f} deg)", refresh=True)
+        self.n += 1; self.prov = None
+        msg = {"type": "event", "n": self.n, "cls": cls, "tree_cls": tree_cls, "t_start": float(f["t_start"]), "t_end": float(f["t_end"]),
                "wall": time.strftime("%H:%M:%S"), "board_end_ms": int(f["board_end_ms"]),
-               "freefall_s": float(f["freefall_s"]), "drop_cm": float(f["drop_cm"]), "peak_g": float(f["peak_g"]),
+               "freefall_s": float(f["freefall_s"]), "drop_cm": round(drop_cm(float(f["freefall_s"])), 1), "peak_g": float(f["peak_g"]),
                "tilt_max_deg": float(f["tilt_max_deg"]), "motion_rms_g": float(f["motion_rms_g"]),
                "duration_s": float(f["duration_s"]), "light_rise": float(f["light_rise"]), "light_fall": float(f["light_fall"]),
+               "tilt_hold_s": round(self.ev_tilt_run / F.FS, 1) if self.ev_start == s else 0.0,
                "why": explain(self.clf, x), "truth": self.truth.get(int(f["board_end_ms"]), "")}
         self.hub.push(msg)
+        self.hub.push({"type": "progress", "active": False})
         extra = f"   (typed: {msg['truth']})" if msg["truth"] else ""
         print(f"  event {self.n:3d} at {msg['t_end']:7.1f} s: {cls:6s}  freefall {msg['freefall_s']:.2f} s  tilt {msg['tilt_max_deg']:5.1f}  light +{msg['light_rise']:.0f}{extra}")
 
+    # ---------------- event still going on: same features, same thresholds, 4 times per second
+    def progress(self):
+        s, e = self.det.cur_start, self.det.cur_last
+        if s is None or e is None or e - s < 3:
+            return
+        d, o, g0s, l0s = self.det.frame(s, e)
+        f = F.features(d, [(s - o, e - o)], g0s, l0s).iloc[0]
+        cls = str(self.clf.predict(np.array([[float(f[c]) for c in FUSION]]))[0])
+        self.check_tree_alerts(f, s)
+        self.prov = cls
+        self.hub.push({"type": "progress", "active": True, "cls": cls, "freefall_s": float(f["freefall_s"]),
+                       "drop_cm": round(drop_cm(float(f["freefall_s"])), 1), "tilt_max_deg": float(f["tilt_max_deg"]),
+                       "light_rise": float(f["light_rise"]), "duration_s": float(f["duration_s"])})
+
+    # ---------------- slow sensors (E lines)
+    def add_env(self, e):
+        if e["us_mm"] is not None:
+            self.us.append(e["us_mm"] if e["us_mm"] > 0 else None)
+            self.us_last_ms = e["time_ms"]
+        if e.get("env_seq", 0) > 0 and (self.env is None or e["env_seq"] != self.env["env_seq"]):
+            self.env = e
+            if self.env0 is None: self.env0 = dict(e)
+            if e["gas_ohm"] > 0: self.gas_hist.append(e["gas_ohm"])
+
+    def contents(self):
+        vals = [v for v in self.us if v is not None]
+        if not self.us:
+            return "NO DATA", None, ""
+        if len(vals) < 3:
+            return "NO ECHO", None, "no echo"
+        d = float(np.median(vals)); tol = self.opt.us_tol
+        empty, loaded = self.cfg.get("empty_mm"), self.cfg.get("loaded_mm")
+        if self.auto_tare and self.det.ready and getattr(self.det, "armed", False) and len(vals) == 5 and max(vals) - min(vals) <= tol:
+            self.cfg["loaded_mm"] = loaded = round(d, 1); self.auto_tare = False      # tare when the box is armed
+        if empty is not None and abs(d - empty) <= tol:
+            return "EMPTY", d, f"{d:.0f} mm = empty bay"
+        if loaded is None:
+            return "NOT SET", d, f"{d:.0f} mm"
+        if abs(d - loaded) <= tol:
+            return "SECURE", d, f"{d:.0f} mm"
+        return "SHIFTED", d, f"{d:.0f} mm, {d - loaded:+.0f} mm from start"
+
+    def environment(self):
+        e = self.env
+        if e is None:
+            return "NO DATA", "", {}
+        o, state, notes = self.opt, "OK", []
+        vals = {"temp_C": e["temp_C"], "rh_pct": e["rh_pct"], "press_hPa": round(e["press_Pa"] / 100, 1), "gas_kohm": round(e["gas_ohm"] / 1000, 1),
+                "dh_m": round((self.env0["press_Pa"] - e["press_Pa"]) / 12.0, 1)}          # about 12 Pa per metre near sea level
+        key = ("env", self.e_episode)
+        if e["temp_C"] > o.temp_max:
+            state = "HOT"; self.alert(key, "temp", "TEMP", f"Temperature {e['temp_C']:.1f} C, above {o.temp_max:.0f} C")
+        elif e["temp_C"] < o.temp_min:
+            state = "COLD"; self.alert(key, "temp", "TEMP", f"Temperature {e['temp_C']:.1f} C, below {o.temp_min:.0f} C")
+        if e["rh_pct"] - self.env0["rh_pct"] > o.rh_rise:
+            state = "HUMID"; self.alert(key, "rh", "HUMID", f"Humidity {e['rh_pct']:.0f} %, up {e['rh_pct'] - self.env0['rh_pct']:.0f} % since the start")
+        g = list(self.gas_hist)
+        if len(g) >= 40:                                                    # 30 s of warm-up + a 10 s gap before 'now'
+            base = float(np.median(g[:-10])); ratio = e["gas_ohm"] / base if base > 0 else 1.0
+            vals["gas_pct"] = round(100 * (ratio - 1))
+            self.gas_low = self.gas_low + 1 if ratio < 1 - o.gas_drop else 0
+            if self.gas_low >= 3:
+                state = "AIR"; self.alert(key, "gas", "AIR", f"Air quality: gas resistance {100 * (1 - ratio):.0f} % below its level a minute ago (vapour in the box)")
+        else:
+            vals["gas_pct"] = None; notes.append("gas sensor warming up")
+        return state, " ".join(notes), vals
+
+    # ---------------- every sample
     def add(self, row):
         self.det.add(row)
-        i = len(self.det.amag) - 1
-        self.pending.append((row["time_ms"], self.det.amag[i], self.det.tilt_now, row["light"], self.det.state == "event"))
+        det = self.det
+        i = len(det.amag) - 1
+        a, light = det.amag[i], row["light"]
+        if det.ready:
+            cs = det.cur_start
+            if cs != self.ev_start:
+                self.ev_start = cs; self.ev_tilt_run = self.ev_peek_run = 0; self.ev_tilt_peak = 0.0; self.tilt_run = self.peek_run = 0
+            if getattr(det, "armed", False):
+                self.dark = det.l0 if self.dark is None else min(self.dark, det.l0)
+            dark = self.dark if self.dark is not None else det.l0
+            self.moving.append(abs(a - det.g0) > F.ACC_THR)
+            self.ff_run = self.ff_run + 1 if a < F.FREEFALL_G else 0
+            self.tip_run = self.tip_run + 1 if det.tilt_now > self.thr["tilt_max_deg"] else 0
+            if det.tilt_now > self.opt.tilt_warn:
+                self.tilt_run += 1; self.ev_tilt_run = max(self.ev_tilt_run, self.tilt_run); self.ev_tilt_peak = max(self.ev_tilt_peak, det.tilt_now)
+            else:
+                self.tilt_run = 0
+            rise = light - dark
+            if PEEK_THR <= rise <= self.thr["light_rise"]:
+                self.peek_run += 1; self.ev_peek_run = max(self.ev_peek_run, self.peek_run)
+            else:
+                self.peek_run = 0
+        self.pending.append((row["time_ms"], a, det.tilt_now, light, det.state == "event"))
         now = time.monotonic()
+        if det.cur_start is not None and now - self.t_last_prog >= (0.25 if i - det.cur_start < 6000 else 1.0):
+            self.progress(); self.t_last_prog = now
         if now - self.t_last_push >= 0.1:
             self.flush(); self.t_last_push = now
 
+    def live(self):
+        det = self.det
+        armed = det.ready and getattr(det, "armed", False)
+        if not armed:
+            return {"type": "live", "head": "KEEP STILL", "hcls": "IDLE", "sub": "learning the rest levels (2 s)", "tiles": {}}
+        dark = self.dark if self.dark is not None else det.l0
+        light = self.pending[-1][3] if self.pending else det.buf["light"][-1]
+        rise = light - dark
+        key = det.cur_start if det.cur_start is not None else "idle"
+        # motion
+        mv = list(self.moving)                                  # in transit: 8 moving samples in 0.5 s. Back to rest: 0.7 s without any
+        if sum(mv[-50:]) >= 8: self.in_transit = True
+        elif not any(mv): self.in_transit = False
+        motion = "FREE FALL" if self.ff_run >= 5 else "IN TRANSIT" if self.in_transit else "AT REST"
+        # orientation: shown after 0.3 s, alert after tilt_hold
+        tilt = det.tilt_now
+        orient = "TIPPED OVER" if self.tip_run >= 30 else "TILTED" if self.tilt_run >= 30 else "UPRIGHT"
+        if det.cur_start is not None and self.tilt_run / F.FS >= self.opt.tilt_hold and self.tip_run < 30:
+            self.alert(key, "orient", "TILTED", f"Tilted {self.ev_tilt_peak:.0f} deg for more than {self.opt.tilt_hold:g} s (limit {self.opt.tilt_warn:.0f} deg)")
+        # lid: against the closed-box level, so it stays right while the lid is left off
+        lid = "OPEN" if rise > self.thr["light_rise"] else "PEEK" if self.peek_run >= 30 else "CLOSED"
+        if lid == "OPEN":
+            self.alert(key, "lid", "OPEN", f"Lid opened, light +{rise:.0f} counts")
+        elif det.cur_start is not None and self.peek_run >= 50:
+            self.alert(key, "lid", "PEEK", f"Lid lifted a little (peek), light +{rise:.0f} counts")
+        # contents
+        c_state, c_mm, c_text = self.contents()
+        nowm = time.monotonic()
+        if c_state != self.c_state:
+            self.c_state, self.c_since = c_state, nowm
+            if c_state == "SECURE": self.c_episode += 1
+        if c_state in ("SHIFTED", "EMPTY") and nowm - self.c_since >= 1.5:
+            self.alert(("contents", self.c_episode), "contents", c_state,
+                       "Contents missing: the payload bay reads empty" if c_state == "EMPTY" else f"Contents moved ({c_text})")
+        # environment
+        e_state, e_note, e_vals = self.environment()
+        # headline: the most serious thing that is true right now
+        if motion == "FREE FALL": head, hcls = "FREE FALL", "DROP"
+        elif nowm - self.drop_wall < 3.0: head, hcls = "DROPPED", "DROP"
+        elif lid == "OPEN": head, hcls = "LID OPEN", "OPEN"
+        elif lid == "PEEK": head, hcls = "SNEAK PEEK", "PEEK"
+        elif orient == "TIPPED OVER": head, hcls = "TIPPED OVER", "TIP"
+        elif orient == "TILTED": head, hcls = f"TILTED {tilt:.0f}°", "TILT"
+        elif motion == "IN TRANSIT": head, hcls = "IN TRANSIT", "TRANSIT"
+        elif c_state == "EMPTY": head, hcls = "EMPTY", "TIP"
+        else: head, hcls = "AT REST", "NORMAL"
+        parts = [motion.lower(), "upright" if orient == "UPRIGHT" else f"{orient.lower()} {tilt:.0f}°", f"lid {lid.lower()}"]
+        if c_state not in ("NO DATA", "NOT SET"): parts.append(f"contents {c_state.lower()}")
+        return {"type": "live", "head": head, "hcls": hcls, "sub": " · ".join(parts),
+                "tiles": {"motion": [motion, f"|a| {det.amag[-1]:.2f} g"], "orient": [orient, f"{tilt:.0f}° from start"],
+                          "lid": [lid, f"light +{max(rise, 0):.0f}"], "contents": [c_state, c_text],
+                          "env": [e_state, e_note]},
+                "env": e_vals, "cfg": self.cfg, "us_mm": c_mm}
+
+    def run_cmds(self):
+        while self.cmds:
+            c = self.cmds.pop(0)
+            vals = [v for v in self.us if v is not None]
+            d = round(float(np.median(vals)), 1) if len(vals) >= 3 else None
+            if c == "reset":
+                self.alerts = []; self.n = 0; self.env0 = dict(self.env) if self.env else None; self.gas_low = 0
+                self.c_episode += 1; self.e_episode += 1; self.drop_wall = 0.0
+                if d is not None: self.cfg["loaded_mm"] = d
+                self.hub.push({"type": "reset"}); self.push_alerts(); print("  New package: alerts cleared.")
+            elif c in ("cal_empty", "cal_loaded") and d is not None:
+                self.cfg["empty_mm" if c == "cal_empty" else "loaded_mm"] = d
+                try: CONFIG.write_text(json.dumps(self.cfg, indent=1))
+                except Exception as ex: print("  could not save", CONFIG, ex)
+                print(f"  contents calibration: {c[4:]} = {d} mm  (saved in {CONFIG.name})")
+                self.hub.push({"type": "board", "text": f"# contents calibration: {c[4:]} = {d} mm"})
+            elif c in ("cal_empty", "cal_loaded"):
+                self.hub.push({"type": "board", "text": "# contents calibration: no ultrasonic reading yet"})
+
     def flush(self):
+        self.run_cmds()
         if not self.pending:
             return
         t0 = self.det.buf["time_ms"][0]
+        live = self.live()
         pts = []
         for k in range(0, len(self.pending), 4):                # 25 points per second
             blk = self.pending[k:k + 4]
@@ -234,7 +518,20 @@ class Engine:
             pts.append([round((blk[-1][0] - t0) / 1000.0, 2), round(a, 3), round(blk[-1][2], 1), blk[-1][3], int(any(p[4] for p in blk))])
         self.pending = []
         self.hub.push({"type": "points", "p": pts})
+        self.hub.push(live)
         self.hub.push({"type": "status", "state": self.det.state, "source": self.hub.status.get("source", ""), "rows": len(self.det.amag)})
+
+
+def parse_env(line):
+    """E,time_ms,us_mm,temp_C,rh_pct,press_Pa,gas_ohm,env_seq  ->  dict, or None."""
+    p = line.split(",")
+    if len(p) != 8:
+        return None
+    try:
+        return {"time_ms": int(p[1]), "us_mm": float(p[2]), "temp_C": float(p[3]), "rh_pct": float(p[4]),
+                "press_Pa": float(p[5]), "gas_ohm": float(p[6]), "env_seq": int(p[7])}
+    except ValueError:
+        return None
 
 
 def parse_row(parts, header):
@@ -252,7 +549,8 @@ def run_serial(engine, hub, port, baud, save):
         if p.exists():
             sys.exit(f"{p} already exists. Use a new --save name.")
         out = open(p, "w", newline=""); out.write(",".join(header) + "\n")
-        print(f"Saving the raw stream to {p}")
+        out_env = open(p.with_name(f"{save}_env.csv"), "w", newline=""); out_env.write(",".join(ENV_COLS) + "\n")
+        print(f"Saving the raw stream to {p} (and the E lines to {save}_env.csv)")
     while True:
         try:
             ser = serial.Serial(port, baud, timeout=1)
@@ -270,6 +568,12 @@ def run_serial(engine, hub, port, baud, save):
                     print("  [board]", line); hub.push({"type": "board", "text": line}); continue
                 if line.startswith("time_ms,"):
                     header = line.split(","); continue
+                if line.startswith("E,"):
+                    e = parse_env(line)
+                    if e:
+                        if out: out_env.write(line[2:] + "\n")
+                        engine.add_env(e)
+                    continue
                 parts = line.split(",")
                 if len(parts) != len(header):
                     continue
@@ -285,7 +589,7 @@ def run_serial(engine, hub, port, baud, save):
             print(f"Lost {port}: {ex}. Reconnecting..."); hub.push({"type": "board", "text": f"# USB lost: {ex}. Reconnecting."})
             try: ser.close()
             except Exception: pass
-            engine.det = StreamDetector(engine.on_event); engine.pending = []
+            engine.new_detector()
             time.sleep(1)
 
 
@@ -306,7 +610,12 @@ def run_replay(engine, hub, path, speed, start, loop):
         d = pd.concat([d[t < F.ARM_S], d[t >= start]], ignore_index=True)
     rows = [{"time_ms": int(r.time_ms), "ax_g": float(r.ax_g), "ay_g": float(r.ay_g), "az_g": float(r.az_g),
              "light": int(r.light), "mic_pp": int(r.mic_pp)} for r in d.itertuples()]
+    env_path = path.with_name(path.stem + "_env.csv")
+    env = pd.read_csv(env_path).to_dict("records") if env_path.exists() else []
+    if env:
+        print(f"Slow sensors from {env_path.name} ({len(env)} lines)")
     while True:
+        k_env = 0
         hub.push({"type": "status", "state": "waiting", "source": f"replay {path.name} x{speed:g}", "rows": 0})
         print(f"Replaying {path.name} ({len(rows) / F.FS:.0f} s) at x{speed:g}")
         t_wall = time.monotonic(); t_board = rows[0]["time_ms"]; skip = 0
@@ -317,6 +626,8 @@ def run_replay(engine, hub, path, speed, start, loop):
             wait = due - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
+            while k_env < len(env) and env[k_env]["time_ms"] <= r["time_ms"]:
+                engine.add_env(env[k_env]); k_env += 1
             engine.add(r)
         engine.flush()
         print("Replay finished.")
@@ -324,14 +635,21 @@ def run_replay(engine, hub, path, speed, start, loop):
         if not loop:
             return
         time.sleep(5)
-        engine.det = StreamDetector(engine.on_event); engine.pending = []
-        hub.push({"type": "reset"})
+        engine.new_detector(); engine.cmds.append("reset")
 
 
-def make_handler(hub, page):
+def make_handler(hub, page, engine):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
+
+        def do_POST(self):
+            cmd = self.path.strip("/").replace("cmd/", "")
+            if cmd in ("reset", "cal_empty", "cal_loaded"):
+                engine.cmds.append(cmd)
+                self.send_response(204); self.end_headers()
+            else:
+                self.send_error(404)
 
         def do_GET(self):
             if self.path in ("/", "/index.html"):
@@ -404,6 +722,12 @@ def main():
     ap.add_argument("--save", metavar="NAME", help="live: also save the raw stream to data/NAME.csv")
     ap.add_argument("--train", nargs="+", default=DEFAULT_TRAIN, help="feature tables the tree is trained on")
     ap.add_argument("--http", type=int, default=8000, help="web page port")
+    ap.add_argument("--tilt-warn", type=float, default=30.0, help="TILTED above this angle (deg). 30 deg for 1.5 s gave 2 false alarms in the 75 NORMAL events of S1+S2, 35 deg for 2 s gave 0")
+    ap.add_argument("--tilt-hold", type=float, default=1.5, help="seconds above --tilt-warn before the TILTED alert")
+    ap.add_argument("--temp-min", type=float, default=5.0); ap.add_argument("--temp-max", type=float, default=35.0)
+    ap.add_argument("--rh-rise", type=float, default=15.0, help="humidity rise (percent points) since the start that raises the HUMID alert")
+    ap.add_argument("--gas-drop", type=float, default=0.30, help="fall of the gas resistance (fraction of its level a minute ago) that raises the AIR alert")
+    ap.add_argument("--us-tol", type=float, default=8.0, help="mm the ultrasonic distance may differ from the start before SHIFTED")
     a = ap.parse_args()
 
     if a.check:
@@ -423,7 +747,9 @@ def main():
     if a.replay:
         path = Path(a.replay)
         truth = truth_labels(path)
-    engine = Engine(hub, clf, truth)
+    engine = Engine(hub, clf, truth, a)
+    print(f"Live thresholds from the tree: free fall > {engine.thr['freefall_s']:.3f} s, tilt > {engine.thr['tilt_max_deg']:.0f} deg, "
+          f"light > +{engine.thr['light_rise']:.0f}. Rules: tilt warning > {a.tilt_warn:g} deg for {a.tilt_hold:g} s, peek > +{PEEK_THR:g}.")
     if a.port:
         hub.status["source"] = a.port
         threading.Thread(target=run_serial, args=(engine, hub, a.port, a.baud, a.save), daemon=True).start()
@@ -431,7 +757,7 @@ def main():
         hub.status["source"] = f"replay {path.name}"
         threading.Thread(target=run_replay, args=(engine, hub, path, a.speed, a.start, a.loop), daemon=True).start()
 
-    srv = ThreadingHTTPServer(("127.0.0.1", a.http), make_handler(hub, HERE / "live_demo.html"))
+    srv = ThreadingHTTPServer(("127.0.0.1", a.http), make_handler(hub, HERE / "live_demo.html", engine))
     srv.daemon_threads = True
     print(f"\n>>> Open http://localhost:{a.http} in the browser (F11 = full screen). Ctrl+C here to stop. <<<\n")
     try:
