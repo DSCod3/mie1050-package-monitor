@@ -410,7 +410,22 @@ class Engine:
         return state, " ".join(notes), vals
 
     # ---------------- every sample
+    def board_restarted(self):
+        """The board clock went back: it rebooted without the USB port closing (seen Dec 7 when the box was lifted).
+        Just before a reboot the accelerometer fades to ~0 g, which looks like free fall, so the alerts of the event
+        that was cut are taken back and a fresh detector starts."""
+        cut = self.det.cur_start
+        if cut is not None:
+            self.alerts = [a for a in self.alerts if a["key"][0] != str(cut)]
+            self.push_alerts()
+        msg = "board restarted (power or USB glitch): the cut event and its alerts were dropped. Keep the box still 2 s."
+        print("  " + msg); self.hub.push({"type": "board", "text": "# " + msg})
+        self.new_detector()
+        self.hub.push({"type": "progress", "active": False})
+
     def add(self, row):
+        if self.det.buf["time_ms"] and row["time_ms"] < self.det.buf["time_ms"][-1] - 1000:
+            self.board_restarted()
         self.det.add(row)
         det = self.det
         i = len(det.amag) - 1
@@ -558,8 +573,8 @@ def run_serial(engine, hub, port, baud, save):
         p = ROOT / "data" / f"{save}.csv"
         if p.exists():
             sys.exit(f"{p} already exists. Use a new --save name.")
-        out = open(p, "w", newline=""); out.write(",".join(header) + "\n")
-        out_env = open(p.with_name(f"{save}_env.csv"), "w", newline=""); out_env.write(",".join(ENV_COLS) + "\n")
+        out = open(p, "w", newline="", buffering=1); out.write(",".join(header) + "\n")
+        out_env = open(p.with_name(f"{save}_env.csv"), "w", newline="", buffering=1); out_env.write(",".join(ENV_COLS) + "\n")
         print(f"Saving the raw stream to {p} (and the E lines to {save}_env.csv)")
     while True:
         try:
