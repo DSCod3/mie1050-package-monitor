@@ -1,0 +1,6 @@
+board_time_ms,label,reason
+2076951,drop30,"typo 'dropo30' typed after the drop; the drop is event 129 (free fall 0.21 s, 4.9 g)"
+2085101,x,"retyped drop30 took a 0.05 s bump (event 131) after the drop; event 129 is labelled by the fixed typo line"
+933721,x,"dropwalk and the next toss merged into one 26 s event (event 44, light +828: the lid lifted); the dropwalk label took a 1 s bump (event 43); discarded"
+953951,x,"toss took event 44, which also holds the dropwalk before it and light +828; discarded"
+2130721,x,"tipslow is event 133 (tilt 82 deg), but a 0.2 s bump (event 134) came after it before the label was typed; discarded instead of re-targeting (as in S2); event 133 stays unlabelled"
