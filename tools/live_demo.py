@@ -270,9 +270,11 @@ class Engine:
         self.pending, self.t_last_push, self.t_last_prog = [], 0.0, 0.0
         self.dark = None                    # closed-box light level: the lowest rest level seen
         self.moving = collections.deque(maxlen=70); self.in_transit = False
-        self.ff_run = self.tilt_run = self.tip_run = self.peek_run = 0
+        self.ff_run = self.tilt_run = self.tip_run = self.peek_run = self.closed_run = 0
         self.ev_start = None; self.ev_tilt_run = self.ev_peek_run = 0; self.ev_tilt_peak = 0.0
         self.drop_wall = self.rough_wall = 0.0
+        self.lid_state, self.ev_lid_ep = "CLOSED", getattr(self, "lid_ep", 0)   # one lid alert per opening, not per event
+        self.lid_ep = getattr(self, "lid_ep", 0)
         self.us = collections.deque(maxlen=5); self.us_last_ms = None; self.auto_tare = True
         self.c_state, self.c_since, self.c_episode = "NO DATA", 0.0, 0
         self.env, self.env0, self.gas_hist, self.gas_low, self.e_episode = None, None, collections.deque(maxlen=90), 0, 0
@@ -312,7 +314,7 @@ class Engine:
         if f["tilt_max_deg"] > self.thr["tilt_max_deg"]:
             self.alert(key, "orient", "TIPPED", f"Tipped over, {f['tilt_max_deg']:.0f} deg from upright")
         if f["light_rise"] > self.thr["light_rise"]:
-            self.alert(key, "lid", "OPEN", f"Lid opened, light +{f['light_rise']:.0f} counts")
+            self.alert(("lid", self.ev_lid_ep), "lid", "OPEN", f"Lid opened, light +{f['light_rise']:.0f} counts")
 
     # ---------------- finished event: the tree, unchanged
     def on_event(self, s, e):
@@ -326,7 +328,7 @@ class Engine:
             if f["peak_g"] > self.opt.rough_g or f["n_impacts"] >= self.opt.rough_impacts:
                 cls = "ROUGH"
             elif PEEK_THR <= f["light_rise"] <= self.thr["light_rise"]:
-                cls = "PEEK"; self.alert(s, "lid", "PEEK", f"Lid lifted a little (peek), light +{f['light_rise']:.0f} counts")
+                cls = "PEEK"; self.alert(("lid", self.ev_lid_ep), "lid", "PEEK", f"Lid lifted a little (peek), light +{f['light_rise']:.0f} counts")
             elif self.ev_start == s and self.ev_tilt_run / F.FS >= self.opt.tilt_hold:
                 cls = "TILT"; self.alert(s, "orient", "TILTED", f"Tilted {self.ev_tilt_peak:.0f} deg for {self.ev_tilt_run / F.FS:.1f} s (limit {self.opt.tilt_warn:.0f} deg)", refresh=True)
         self.n += 1; self.prov = None
@@ -433,7 +435,7 @@ class Engine:
         if det.ready:
             cs = det.cur_start
             if cs != self.ev_start:
-                self.ev_start = cs; self.ev_tilt_run = self.ev_peek_run = 0; self.ev_tilt_peak = 0.0; self.tilt_run = self.peek_run = 0
+                self.ev_start = cs; self.ev_lid_ep = self.lid_ep; self.ev_tilt_run = self.ev_peek_run = 0; self.ev_tilt_peak = 0.0; self.tilt_run = self.peek_run = 0
             if getattr(det, "armed", False):
                 self.dark = det.l0 if self.dark is None else min(self.dark, det.l0)
             dark = self.dark if self.dark is not None else det.l0
@@ -445,6 +447,7 @@ class Engine:
             else:
                 self.tilt_run = 0
             rise = light - dark
+            self.closed_run = self.closed_run + 1 if rise < PEEK_THR else 0
             if PEEK_THR <= rise <= self.thr["light_rise"]:
                 self.peek_run += 1; self.ev_peek_run = max(self.ev_peek_run, self.peek_run)
             else:
@@ -476,11 +479,18 @@ class Engine:
         if det.cur_start is not None and self.tilt_run / F.FS >= self.opt.tilt_hold and self.tip_run < 30:
             self.alert(key, "orient", "TILTED", f"Tilted {self.ev_tilt_peak:.0f} deg for more than {self.opt.tilt_hold:g} s (limit {self.opt.tilt_warn:.0f} deg)")
         # lid: against the closed-box level, so it stays right while the lid is left off
-        lid = "OPEN" if rise > self.thr["light_rise"] else "PEEK" if self.peek_run >= 30 else "CLOSED"
+        # An opening lasts until the light has been back at the closed level for 0.3 s, so the lid passing through
+        # the peek band on its way down, or a lid that is not seated, does not count as closed (or as a new peek).
+        if rise > self.thr["light_rise"]: lid = "OPEN"
+        elif rise >= PEEK_THR: lid = "OPEN" if self.lid_state == "OPEN" else "PEEK" if self.peek_run >= 30 else self.lid_state
+        else: lid = "CLOSED" if self.closed_run >= 30 else self.lid_state
+        if lid == "CLOSED" and self.lid_state != "CLOSED":
+            self.lid_ep += 1                                    # the lid is back on: the next opening is a new alert
+        self.lid_state = lid
         if lid == "OPEN":
-            self.alert(key, "lid", "OPEN", f"Lid opened, light +{rise:.0f} counts")
-        elif det.cur_start is not None and self.peek_run >= 50:
-            self.alert(key, "lid", "PEEK", f"Lid lifted a little (peek), light +{rise:.0f} counts")
+            self.alert(("lid", self.lid_ep), "lid", "OPEN", f"Lid opened, light +{rise:.0f} counts")
+        elif lid == "PEEK" and det.cur_start is not None and self.peek_run >= 50:
+            self.alert(("lid", self.lid_ep), "lid", "PEEK", f"Lid lifted a little (peek), light +{rise:.0f} counts")
         # contents
         c_state, c_mm, c_text = self.contents()
         nowm = time.monotonic()
