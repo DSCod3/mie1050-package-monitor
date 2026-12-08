@@ -1,4 +1,4 @@
-line,board_time_ms,typed,event,decision
+line,board_time_ms,typed,events,decision
 1,120251,slam,1,event 1
 2,267962,drop30,"2,3,4,5,6",event 6
 3,289531,peek,"7,8",event 8
@@ -8,11 +8,11 @@ line,board_time_ms,typed,event,decision
 7,437951,dropsoft,12,event 12
 8,463741,peek,"13,14",event 14
 9,480101,shake,15,event 15
-10,520501,x,"16,17,18",x: 3 event(s) discarded
-11,536371,toss,19,event 19
+10,520501,x,"16,17",x: 2 event(s) discarded
+11,536371,toss,"18,19",event 19
 12,557171,knock,"20,21",event 21
-13,576331,drop5,"22,23,24","event 23 (moved from event 24, which cannot be a drop5)"
-14,589421,knock,25,event 25
+13,576331,drop5,"22,23",event 23
+14,589421,knock,"24,25",event 25
 15,608821,peek,26,event 26
 16,633121,tilt,27,event 27
 17,662231,openhold,28,event 28
@@ -25,18 +25,18 @@ line,board_time_ms,typed,event,decision
 24,890541,x,"36,37,38,39,40,41",x: 6 event(s) discarded
 25,903331,x,42,x: 1 event(s) discarded
 26,919301,x,43,x: 1 event(s) discarded
-27,933721,dropwalk,44,"event 44: light +828 during a dropwalk, the lid popped or shifted, not used"
-28,953951,toss,,"no event in its window, not used"
+27,933721,x,44,x: 1 event(s) discarded
+28,953951,x,,x: 0 event(s) discarded
 29,981651,carry,45,event 45
-30,1013407,x,"46,47,48,49",x: 4 event(s) discarded
-31,1022501,toss,50,event 50
+30,1013407,x,"46,47,48",x: 3 event(s) discarded
+31,1022501,toss,"49,50",event 50
 32,1036491,tipback,"51,52",event 52
 33,1077221,tipside,53,event 53
 34,1091301,drop10,"54,55",event 55
 35,1107962,slam,"56,57",event 57
 36,1120311,x,"58,59",x: 2 event(s) discarded
-37,1132521,x,"60,61",x: 2 event(s) discarded
-38,1140781,toss,,"no event in its window, not used"
+37,1132521,x,60,x: 1 event(s) discarded
+38,1140781,toss,61,event 61
 39,1154621,peek,62,event 62
 40,1169371,open,63,event 63
 41,1186421,toss,"64,65",event 65
@@ -59,7 +59,7 @@ line,board_time_ms,typed,event,decision
 58,1512181,tilt,95,event 95
 59,1523741,x,96,x: 1 event(s) discarded
 60,1531121,toss,,"no event in its window, not used"
-61,1554281,tipflip,"97,98","event 98: light +174 during a tipflip, the lid popped or shifted, not used"
+61,1554281,tipflip,"97,98",event 98 [lid lifted: light +174 during a tipflip]
 62,1564391,knock,"99,100",event 100
 63,1577421,toss,101,event 101
 64,1623141,tipslow,"102,103","event 102 (moved from event 103, which cannot be a tipslow)"
@@ -78,11 +78,11 @@ line,board_time_ms,typed,event,decision
 77,1927581,carry,123,event 123
 78,1936441,x,124,x: 1 event(s) discarded
 79,2008701,x,"125,126",x: 2 event(s) discarded
-80,2024162,dropwalk,"127,128","event 127: light +409 during a dropwalk, the lid popped or shifted, not used"
-81,2076951,dropo30,,"not a known label, ignored"
-82,2085101,drop30,"129,130,131","event 129: light +117 during a drop30, the lid popped or shifted, not used"
+80,2024162,dropwalk,127,event 127 [lid lifted: light +409 during a dropwalk]
+81,2076951,drop30,"128,129",event 129 [lid lifted: light +117 during a drop30]
+82,2085101,x,"130,131",x: 2 event(s) discarded
 83,2106541,shake,132,event 132
-84,2130721,tipslow,"133,134",event 133
+84,2130721,x,"133,134",x: 2 event(s) discarded
 85,2145221,open,135,event 135
 86,2235911,opendim,"136,137,138,139",event 139
 87,2256941,x,"140,141",x: 2 event(s) discarded

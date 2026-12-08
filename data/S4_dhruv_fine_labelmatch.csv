@@ -1,4 +1,4 @@
-line,board_time_ms,typed,event,decision
+line,board_time_ms,typed,events,decision
 1,59671,slam,,"no event in its window, not used"
 2,73311,x,1,x: 1 event(s) discarded
 3,83191,x,,x: 0 event(s) discarded
@@ -37,9 +37,9 @@ line,board_time_ms,typed,event,decision
 36,696551,tipside,37,event 37
 37,709631,drop10,38,event 38
 38,722381,slam,39,event 39
-39,735851,tosstoss,,"not a known label, ignored"
-40,761571,peekx,,"not a known label, ignored"
-41,766951,x,"40,41,42",x: 3 event(s) discarded
+39,735851,toss,40,event 40
+40,761571,peek,41,event 41
+41,766951,x,42,x: 1 event(s) discarded
 42,792931,x,,x: 0 event(s) discarded
 43,802101,toss,43,event 43
 44,811931,peek,44,event 44
@@ -71,8 +71,8 @@ line,board_time_ms,typed,event,decision
 70,1177051,tipflip,72,event 72
 71,1186301,slam,73,event 73
 72,1204841,shake,74,event 74
-73,1243241,dropsoftdropsoft,,"not a known label, ignored"
-74,1246741,dropsoft,"75,76,77",event 76
+73,1243241,dropsoft,"75,76",event 76
+74,1246741,x,77,x: 1 event(s) discarded
 75,1257662,x,78,x: 1 event(s) discarded
 76,1266762,setdown,79,event 79
 77,1282162,slam,80,event 80
