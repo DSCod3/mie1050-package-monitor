@@ -18,6 +18,23 @@ Against the old rule with the same fixes:
   to the right event: `carry` from a 0.8 s bump (85) to the 9.6 s carry (84), and `toss` from event 18 to event 19,
   which ended as the label was typed.
 
+### Camilo's fixes, line by line
+
+`data/S3_camilo_fine_fixes.csv` (5 lines) and `data/S4_dhruv_fine_fixes.csv` (4 lines) are read before any matching,
+and each fixed line carries its reason into the `fix` column of the audit file. All nine land where the fix says:
+
+| Session | Typed | Fixed to | Result |
+|---|---|---|---|
+| S3 | `dropo30` | `drop30` | event 129 (free fall 0.21 s), the lid lifted, +117 |
+| S3 | `drop30` (retyped) | `x` | bump 131 discarded, event 129 keeps its label |
+| S3 | `dropwalk` | `x` | merged event 44 (+828) discarded, with bump 43 |
+| S3 | `toss` | `x` | nothing left to take, event 44 is already out |
+| S3 | `tipslow` | `x` | events 133 and 134 out of training (discarded, not re-targeted) |
+| S4 | `tosstoss` | `toss` | event 40 (free fall 0.42 s) |
+| S4 | `peekx` | `peek` | event 41 (light +201) |
+| S4 | `dropsoftdropsoft` | `dropsoft` | event 76 (free fall 0.21 s) |
+| S4 | `dropsoft` (retyped) | `x` | bump 77 discarded |
+
 Result: S3 68 events in eight classes plus 3 `opendim`, S4 73 plus 2. With S1 and S2: 284 events.
 
 Lid lifts without the band, kept as labelled (Camilo's note): S3 `dropwalk` +409, `drop30` +117, `tipflip` +174,

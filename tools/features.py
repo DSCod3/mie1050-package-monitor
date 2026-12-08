@@ -320,11 +320,14 @@ def attach_labels_robust(f, events_path):
     start_ms = (f["board_end_ms"] - (f["t_end"] - f["t_start"]) * 1000.0).to_numpy(); end_ms = f["board_end_ms"].to_numpy()
     notes, audit = [], []
     fixes_path = events_path.with_name(events_path.name.replace("_events.csv", "_fixes.csv"))
-    if fixes_path.exists():
+    lab["raw"] = lab["label"].astype(str); lab["fix"] = ""
+    if fixes_path.exists():                 # the hand-written fixes come first, and each one is carried into the audit file
         for _, fx in pd.read_csv(fixes_path).iterrows():
             hit = lab["board_time_ms"] == fx["board_time_ms"]
-            if hit.sum() == 1:
-                notes.append(f"fix: '{lab.loc[hit, 'label'].iloc[0]}' at {fx['board_time_ms']} ms -> '{fx['label']}' ({fx['reason']})"); lab.loc[hit, "label"] = fx["label"]
+            if hit.sum() != 1:
+                notes.append(f"fix at {fx['board_time_ms']} ms matches {int(hit.sum())} lines, not applied"); continue
+            notes.append(f"fix: '{lab.loc[hit, 'label'].iloc[0]}' at {fx['board_time_ms']} ms -> '{fx['label']}' ({fx['reason']})")
+            lab.loc[hit, "label"] = fx["label"]; lab.loc[hit, "fix"] = f"{fixes_path.name}: {fx['reason']}"
     taken = np.zeros(len(f), bool)
     for n, (_, r) in enumerate(lab.iterrows(), 1):
         text = str(r["label"]).strip(); word = text.split()[0].lower() if text else ""; T = r["board_time_ms"]
@@ -353,10 +356,13 @@ def attach_labels_robust(f, events_path):
         lid = f" [lid lifted: light +{e['light_rise']:.0f} during a {word}]" if word not in LID_LABELS and e["light_rise"] > LID_MOVED else ""
         f.iloc[pick, f.columns.get_loc("label")] = word; f.iloc[pick, f.columns.get_loc("cls")] = CLASS.get(word, "?")
         audit.append(dict(line=n, board_time_ms=T, typed=text, events=ids, decision=f"event {int(e['event'])}{moved}{lid}"))
-    a = pd.DataFrame(audit); a.to_csv(events_path.with_name(events_path.name.replace("_events.csv", "_labelmatch.csv")), index=False)
+    a = pd.DataFrame(audit)
+    a["typed_raw"] = lab["raw"].to_numpy()[a["line"].to_numpy() - 1]; a["fix"] = lab["fix"].to_numpy()[a["line"].to_numpy() - 1]
+    a = a[["line", "board_time_ms", "typed_raw", "typed", "fix", "events", "decision"]]
+    a.to_csv(events_path.with_name(events_path.name.replace("_events.csv", "_labelmatch.csv")), index=False)
     used = a["decision"].str.match(r"event \d+").sum()
     notes.append(f"robust matching: {len(lab)} typed lines, {int(used)} labels used, {int(a['decision'].str.contains('lid lifted').sum())} with the lid lifted, "
-                 f"{int(a['decision'].str.contains('not used').sum())} not used, {int((a['typed'].str.split().str[0].str.lower() == 'x').sum())} x lines. See {events_path.stem.replace('_events', '')}_labelmatch.csv")
+                 f"{int(a['decision'].str.contains('not used').sum())} not used, {int((a['typed'].str.split().str[0].str.lower() == 'x').sum())} x lines, {int(a['fix'].ne('').sum())} lines changed by the fixes file. See {events_path.stem.replace('_events', '')}_labelmatch.csv")
     return f, notes
 
 
