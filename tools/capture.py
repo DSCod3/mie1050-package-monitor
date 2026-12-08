@@ -47,6 +47,9 @@ except ImportError:
 HEADER = "time_ms,dt_us,ax_g,ay_g,az_g,light,light_seq,mic_raw,mic_pp".split(",")
 LABELS = {"carry": "NORMAL", "setdown": "NORMAL", "stairs": "NORMAL", "clap": "NORMAL", "bright": "NORMAL", "hold": "NORMAL",
           "band": "NORMAL", "peek": "PEEK", "tilt": "TILT",     # peek / tilt: for testing the live-demo rules, not tree classes
+          "dropsoft": "DROP", "drop5": "DROP", "dropwalk": "DROP", "toss": "DROP",   # edge cases (Dec 8), see TRIAL_SHEET.md
+          "slam": "NORMAL", "shake": "NORMAL", "knock": "NORMAL",
+          "tipslow": "TIP", "tipback": "TIP", "openhold": "OPEN", "opendim": "OPEN",
           "drop10": "DROP", "drop20": "DROP", "drop30": "DROP", "dropedge": "DROP",
           "tipside": "TIP", "tipflip": "TIP", "open": "OPEN", "openquiet": "OPEN"}
 

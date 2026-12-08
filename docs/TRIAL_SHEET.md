@@ -100,3 +100,61 @@ Twelve events, three per class, done after the classifier is frozen.
 1. The person handling the box writes their own order of 12 on paper (3 NORMAL, 3 DROP, 3 TIP, 3 OPEN, any sub-type) and does not show it.
 2. The person at the laptop types only the event number (1 to 12) after each event.
 3. Afterwards, copy the paper order into `data/blind_key_BLIND_1.csv` with columns `event,label`. Score the board's decisions against it.
+
+## Edge-case session (`--test S3_<name>_edge`, added Dec 8)
+
+Why: on the clean S1 and S2 events three round-number if statements score 100%, so the tree is not needed
+there. These events are harder versions of the four classes. They show where single thresholds break, and
+`tools/compare_models.py` then compares the hand rules with the learned models on them.
+
+Same rules as before: start and end on the base, 3 s still before and after, type the label after the event,
+`x` after anything that is not on the sheet. Band off before the session (these events do not use the band),
+except for `peek`, `openhold` and `opendim`, where the band is already off.
+
+| Label | Class | How to do it |
+|---|---|---|
+| `dropsoft` | DROP | Drop 20 cm onto a folded jacket or a pillow on the base |
+| `drop5` | DROP | Drop 5 cm onto the base |
+| `dropwalk` | DROP | Walk three steps with the box, drop it 20 cm onto the base without stopping first |
+| `toss` | DROP | Toss it up about 15 cm and catch it, then put it down gently |
+| `slam` | NORMAL | Put it down hard, from the hand, without letting go |
+| `shake` | NORMAL | Lift it and shake it up and down hard for 2 s, put it down gently |
+| `knock` | NORMAL | Knock twice on the table next to the box. If no event is detected the label is not used: that is fine |
+| `tipslow` | TIP | Lay it on its side slowly, taking about 5 s, leave it 3 s, stand it back up |
+| `tipback` | TIP | Tip it onto its side and straight back up, within 2 s |
+| `openhold` | OPEN | Pick the box up and take the lid off while holding it, lid back on, put it down |
+| `opendim` | OPEN | Room lights off (screen light only), lid off 3 s, lid on |
+| `peek` | PEEK (rule) | Lift one edge of the lid about 1 cm for 3 s, close it |
+| `tilt` | TILT (rule) | Tilt the box to about 40 degrees, hold 3 s, set it flat |
+
+`peek` and `tilt` test the live-demo rules. `train_tree.py` and `compare_models.py` ignore them.
+
+Order (seed 8, 3 of each case plus 6 clean events):
+
+| # | Label | Done | # | Label | Done | # | Label | Done |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `toss` |   | 16 | `open` |   | 31 | `tilt` |   |
+| 2 | `drop5` |   | 17 | `tipslow` |   | 32 | `openhold` |   |
+| 3 | `opendim` |   | 18 | `peek` |   | 33 | `dropsoft` |   |
+| 4 | `tipside` |   | 19 | `shake` |   | 34 | `tipback` |   |
+| 5 | `tipslow` |   | 20 | `tilt` |   | 35 | `slam` |   |
+| 6 | `tilt` |   | 21 | `dropsoft` |   | 36 | `opendim` |   |
+| 7 | `knock` |   | 22 | `dropwalk` |   | 37 | `shake` |   |
+| 8 | `knock` |   | 23 | `openhold` |   | 38 | `drop20` |   |
+| 9 | `peek` |   | 24 | `carry` |   | 39 | `drop5` |   |
+| 10 | `tipback` |   | 25 | `openhold` |   | 40 | `dropsoft` |   |
+| 11 | `shake` |   | 26 | `dropwalk` |   | 41 | `slam` |   |
+| 12 | `drop5` |   | 27 | `knock` |   | 42 | `dropwalk` |   |
+| 13 | `toss` |   | 28 | `opendim` |   | 43 | `tipback` |   |
+| 14 | `peek` |   | 29 | `setdown` |   | 44 | `tipslow` |   |
+| 15 | `toss` |   | 30 | `carry` |   | 45 | `slam` |   |
+
+Afterwards:
+
+```
+python tools/features.py data/S3_<name>_edge.csv --plot
+python tools/compare_models.py data/S1_camilo_blue_all_features.csv data/S2_camilo_blue_features.csv data/S3_<name>_edge_features.csv
+python tools/live_demo.py --replay data/S3_<name>_edge.csv --speed 4      # ticks and crosses for the live page
+```
+
+A second operator (S4, Dhruv) repeating this sheet gives the test that matters most: a person the models never saw.

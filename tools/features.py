@@ -44,6 +44,11 @@ Features per event (sound_ratio is kept for when a working microphone is added, 
   light_rise    highest light during the event minus light0 (counts)
   light_fall    light0 minus lowest light during the event (counts)
   sound_ratio   loudest mic_pp in the event / quiet mic level before it
+Extra features (Dec 8, for compare_models.py; the frozen demo tree does not use them):
+  n_impacts     impacts in the event: rises of |a| above IMPACT_G, at least 0.15 s apart
+  ff_runs       free-fall stretches of at least 0.03 s (a drop has one, a shake or a bounce has several)
+  pre_motion_g  RMS of (|a| - g0) in the PRE_S window before the event (was the box already moving?)
+  settle_s      time from the last strong movement (|a - g0| > MOVED_G) to the end of the event
 
 Fixes: if data/<test>_fixes.csv exists (columns board_time_ms,label,reason), the typed line with
 that board_time_ms is replaced by the given label before matching ('x' discards its event). The raw
@@ -77,12 +82,18 @@ SETTLE_LIGHT = 8.0    # counts: light steadiness while settled
 MOVED_G = 0.3         # g away from rest that counts as 'the box was moved'
 PRE_S = 0.5           # window before an event used for gravity / light / mic baselines
 FREEFALL_G = 0.35
+IMPACT_G = 2.0
 G = 9.81
 
 CLASS = {"carry": "NORMAL", "setdown": "NORMAL", "stairs": "NORMAL", "clap": "NORMAL", "bright": "NORMAL", "hold": "NORMAL", "band": "NORMAL",
          "drop10": "DROP", "drop20": "DROP", "drop30": "DROP", "dropedge": "DROP",
          "tipside": "TIP", "tipflip": "TIP", "open": "OPEN", "openquiet": "OPEN",
-         "peek": "PEEK", "tilt": "TILT"}      # peek / tilt test the live-demo rules. train_tree.py only keeps NORMAL, DROP, TIP, OPEN
+         "peek": "PEEK", "tilt": "TILT",
+         # edge cases (Dec 8): harder versions of the four classes, to test where single thresholds break
+         "dropsoft": "DROP", "drop5": "DROP", "dropwalk": "DROP", "toss": "DROP",
+         "slam": "NORMAL", "shake": "NORMAL", "knock": "NORMAL",
+         "tipslow": "TIP", "tipback": "TIP", "openhold": "OPEN", "opendim": "OPEN"}
+EDGE = {"dropsoft", "drop5", "dropwalk", "toss", "slam", "shake", "knock", "tipslow", "tipback", "openhold", "opendim"}      # peek / tilt test the live-demo rules. train_tree.py only keeps NORMAL, DROP, TIP, OPEN
 
 
 def load(path):
@@ -176,6 +187,21 @@ def features(d, ev, g0s, l0s):
         else:
             tilt_max = 0.0
         quiet_mic = max(before["mic_pp"].mean(), 1.0)
+        am = seg["amag"].to_numpy()
+        up = np.flatnonzero((am[1:] > IMPACT_G) & (am[:-1] <= IMPACT_G)) + 1
+        n_imp, last = 0, -10**9
+        for k in up:
+            if k - last >= int(0.15 * FS):
+                n_imp += 1; last = k
+        runs, cur = 0, 0
+        for v in np.append(am < FREEFALL_G, False):
+            if v: cur += 1
+            else:
+                if cur >= 3: runs += 1
+                cur = 0
+        strong = np.flatnonzero(np.abs(am - g0) > MOVED_G)
+        settle = (len(am) - 1 - strong[-1]) / FS if len(strong) else 0.0
+        pre_rms = float(np.sqrt(np.mean((before["amag"].to_numpy() - g0) ** 2))) if len(before) else 0.0
         rows.append(dict(event=k + 1, t_start=round(seg["t"].iloc[0], 2), t_end=round(seg["t"].iloc[-1], 2),
                          board_end_ms=int(seg["time_ms"].iloc[-1]),
                          freefall_s=round(ff, 3), drop_cm=round(0.5 * G * ff ** 2 * 100, 1),
@@ -183,7 +209,8 @@ def features(d, ev, g0s, l0s):
                          motion_rms_g=round(np.sqrt(np.mean((seg["amag"] - g0) ** 2)), 4),
                          duration_s=round((e - s + 1) / FS, 2),
                          light_rise=round(max(seg["light"].max() - l0, 0.0), 1), light_fall=round(max(l0 - seg["light"].min(), 0.0), 1),
-                         sound_ratio=round(seg["mic_pp"].max() / quiet_mic, 2)))
+                         sound_ratio=round(seg["mic_pp"].max() / quiet_mic, 2),
+                         n_impacts=n_imp, ff_runs=runs, pre_motion_g=round(pre_rms, 4), settle_s=round(settle, 2)))
     return pd.DataFrame(rows)
 
 
