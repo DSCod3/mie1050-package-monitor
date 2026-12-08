@@ -1,5 +1,5 @@
-|--- light_rise <= 50.500
-|   |--- freefall_s <= 0.285
+|--- freefall_s <= 0.270
+|   |--- light_rise <= 50.500
 |   |   |--- tilt_max_deg <= 60.750
 |   |   |   |--- tilt_time_s <= 2.060
 |   |   |   |   |--- freefall_s <= 0.105
@@ -9,23 +9,26 @@
 |   |   |   |--- tilt_time_s >  2.060
 |   |   |   |   |--- class: TILT
 |   |   |--- tilt_max_deg >  60.750
-|   |   |   |--- duration_s <= 11.780
-|   |   |   |   |--- tilt_deg <= 0.150
-|   |   |   |   |   |--- class: TIP
-|   |   |   |   |--- tilt_deg >  0.150
-|   |   |   |   |   |--- class: TIP
-|   |   |   |--- duration_s >  11.780
+|   |   |   |--- freefall_s <= 0.095
+|   |   |   |   |--- class: TIP
+|   |   |   |--- freefall_s >  0.095
 |   |   |   |   |--- class: DROP
-|   |--- freefall_s >  0.285
-|   |   |--- pre_motion_g <= 0.004
-|   |   |   |--- class: TOSS
-|   |   |--- pre_motion_g >  0.004
-|   |   |   |--- class: TOSS
-|--- light_rise >  50.500
-|   |--- light_rise <= 746.250
-|   |   |--- class: PEEK
-|   |--- light_rise >  746.250
-|   |   |--- peak_g <= 1.095
-|   |   |   |--- class: PEEK
-|   |   |--- peak_g >  1.095
-|   |   |   |--- class: OPEN
+|   |--- light_rise >  50.500
+|   |   |--- light_rise <= 746.250
+|   |   |   |--- peak_g <= 2.501
+|   |   |   |   |--- tilt_deg <= 0.050
+|   |   |   |   |   |--- class: PEEK
+|   |   |   |   |--- tilt_deg >  0.050
+|   |   |   |   |   |--- class: PEEK
+|   |   |   |--- peak_g >  2.501
+|   |   |   |   |--- class: DROP
+|   |   |--- light_rise >  746.250
+|   |   |   |--- motion_rms_g <= 0.009
+|   |   |   |   |--- class: PEEK
+|   |   |   |--- motion_rms_g >  0.009
+|   |   |   |   |--- class: OPEN
+|--- freefall_s >  0.270
+|   |--- settle_s <= 0.005
+|   |   |--- class: TOSS
+|   |--- settle_s >  0.005
+|   |   |--- class: TOSS
