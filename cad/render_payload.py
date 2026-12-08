@@ -58,8 +58,8 @@ def scene(inst, shift_pad=0.0, with_B=True, body=None, offset=(0, 0, 0)):
     return out
 
 
-def shoot(actors, path, size, pos, focal, up=(0, 0, 1), par=None, labels=()):
-    ren = vtk.vtkRenderer(); ren.SetBackground(1, 1, 1)
+def shoot(actors, path, size, pos, focal, up=(0, 0, 1), par=None, labels=(), bg=(1, 1, 1)):
+    ren = vtk.vtkRenderer(); ren.SetBackground(*bg)
     for a in actors:
         ren.AddActor(a)
     for text, xy in labels:
