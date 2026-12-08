@@ -18,11 +18,12 @@ a flat, hard target, so the contents states can be shown on purpose:
 
 Bay coordinates used here: u along the bay (0 = sensor wall, 110 = far wall), v across (0..86.6),
 w up from the bay floor (0..38). The two transducers are at v = 48.9 and 70.9, w = 16.7.
-The divider hides v < 40 from the sensor up to w = 31, so the spacers (v 0.3..34.3, 26 high) are in its shadow.
+The divider hides v < 40 from the sensor up to w = 31, so the spacers (v 0.5..34.5, 26 high) are in its shadow.
 
 Usage:  python build_payload.py out_dir
-Writes one STL per part, payload_print_plate.stl (everything laid out for one print),
-payload_installed.step (parts in place, bay coordinates) and payload_preview.png.
+Writes one STL and one STEP per part, payload_print_plate.stl / .step (everything laid out for one print)
+and payload_installed.step (parts in place, bay coordinates).
+Check the result with check_payload.py (interference, clearances, insertion, closed meshes).
 Print: PLA, 0.4 mm nozzle, 0.16 or 0.20 mm layers, no supports, as oriented.
 """
 import sys
@@ -30,12 +31,12 @@ from pathlib import Path
 import cadquery as cq
 
 BAY_U, BAY_V, BAY_W = 110.0, 86.6, 38.0
-CLR = 0.3                       # per side to the bay walls
-PAD_L, A_L, B_L = 49.6, 40.0, 19.6          # 109.2 in a 110 bay
-PAD_V = BAY_V - 2 * CLR         # 86.0
+CLR = 0.5                       # per side to the bay walls (loose on purpose: the pad has to slide)
+PAD_L, A_L, B_L = 49.6, 40.0, 19.2          # 108.8 in a 110 bay
+PAD_V = BAY_V - 2 * CLR         # 85.6
 DECK_T, WALL_T, WALL_H = 5.0, 2.4, 27.0
 RIM_T, RIM_H = 2.0, 9.0
-PEG_D, PEG_H, HOLE_D, HOLE_H = 6.0, 5.0, 6.25, 5.6
+PEG_D, PEG_H, HOLE_D, HOLE_H = 6.0, 5.0, 6.5, 5.6      # 0.5 mm on diameter: cargo lifts off with two fingers
 SP_V, SP_H = 34.0, 26.0         # spacer width and height
 ITEM_H = 29.0
 PEGS = [(15.0, 16.0), (15.0, 43.0), (15.0, 70.0), (35.0, 29.5), (35.0, 56.5)]      # (u from the wall face, v)
@@ -77,7 +78,7 @@ def base_hole(s):
 def rocket():
     prof = (cq.Workplane("XZ").moveTo(0, 0).lineTo(6.0, 0).lineTo(6.0, 14.5)
             .spline([(5.6, 18.0), (4.3, 22.5), (2.4, 26.5), (0.9, 28.6)], includeCurrent=True)
-            .threePointArc((0.55, 28.9), (0, ITEM_H)).close())
+            .lineTo(0.6, ITEM_H).lineTo(0, ITEM_H).close())                 # small flat tip: prints clean, closed mesh
     r = prof.revolve(360, (0, 0, 0), (0, 1, 0))
     fin = (cq.Workplane("XZ").polyline([(5.4, 0), (9.0, 0), (9.0, 2.5), (5.4, 11.0)]).close().extrude(0.8, both=True))
     for k in range(3):
@@ -127,8 +128,8 @@ def spacer(length, line1, line2, size):
     return s
 
 
-def main():
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "payload_out"); out.mkdir(parents=True, exist_ok=True)
+def main(out_dir=None):
+    out = Path(out_dir or (sys.argv[1] if len(sys.argv) > 1 else "payload_out")); out.mkdir(parents=True, exist_ok=True)
     parts = {"launch_pad": launch_pad(), "rocket": rocket(), "wine_bottle": bottle(), "protein_shaker": shaker(),
              "crate_A_fragile": spacer(A_L, "FRAGILE", "PROTEIN", 5.2), "crate_B_do_not_remove": spacer(B_L, "DO NOT", "REMOVE", 4.6)}
     for name, p in parts.items():
@@ -136,6 +137,7 @@ def main():
         assert v.isValid(), name
         print(f"{name:24s} {bb.xlen:6.1f} x {bb.ylen:5.1f} x {bb.zlen:5.1f} mm, volume {v.Volume() / 1000:5.1f} cm3, solids {len(p.solids().vals())}")
         cq.exporters.export(p, str(out / f"payload_{name}.stl"), tolerance=0.02, angularTolerance=0.15)
+        cq.exporters.export(p, str(out / f"payload_{name}.step"))
 
     # everything on one plate (X1C bed 256 x 256), 6 mm apart
     plate = cq.Assembly()
@@ -150,6 +152,7 @@ def main():
     comp = plate.toCompound()
     pb = comp.BoundingBox(); print(f"print plate {pb.xlen:.0f} x {pb.ylen:.0f} x {pb.zlen:.0f} mm")
     cq.exporters.export(cq.Workplane(obj=comp), str(out / "payload_print_plate.stl"), tolerance=0.02, angularTolerance=0.15)
+    plate.save(str(out / "payload_print_plate.step"))
 
     # installed, in bay coordinates (SECURE layout: A, B, then the pad against the far wall)
     inst = cq.Assembly()
