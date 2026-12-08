@@ -63,7 +63,7 @@
   #report h2 { margin: 0 0 .8rem; font-size: 1.15rem; display: flex; align-items: center; }
   #report h2 button { margin-left: auto; font: inherit; font-size: .8rem; font-weight: 500; background: none;
     border: 1px solid var(--line); border-radius: 8px; padding: .25rem .6rem; color: var(--muted); cursor: pointer; }
-  #counts { display: grid; grid-template-columns: repeat(6, 1fr); gap: .4rem; margin-bottom: .7rem; }
+  #counts { display: grid; grid-template-columns: repeat(7, 1fr); gap: .35rem; margin-bottom: .7rem; }
   .count { border-radius: 10px; padding: .55rem .4rem; text-align: center; background: var(--bg); }
   .count .n { font-size: 1.6rem; font-weight: 750; line-height: 1.05; font-variant-numeric: tabular-nums; }
   .count .l { font-size: .68rem; letter-spacing: .04em; font-weight: 600; }
@@ -129,12 +129,12 @@
   </div>
 </main>
 <script>
-const COLORS = { NORMAL: "#2f7d4f", DROP: "#c62828", TIP: "#c77700", OPEN: "#1e5bb8", PEEK: "#7b3fa0", TILT: "#b58900", TRANSIT: "#0f7c8a", IDLE: "#8a8a90" };
-const CLASSES = ["NORMAL", "DROP", "TIP", "TILT", "OPEN", "PEEK"];
+const COLORS = { NORMAL: "#2f7d4f", DROP: "#c62828", TIP: "#c77700", OPEN: "#1e5bb8", PEEK: "#7b3fa0", TILT: "#b58900", ROUGH: "#a8431a", TRANSIT: "#0f7c8a", IDLE: "#8a8a90" };
+const CLASSES = ["NORMAL", "DROP", "ROUGH", "TIP", "TILT", "OPEN", "PEEK"];
 const TILE_COLORS = { "AT REST": "NORMAL", "IN TRANSIT": "TRANSIT", "FREE FALL": "DROP", "UPRIGHT": "NORMAL", "TILTED": "TILT", "TIPPED OVER": "TIP",
   "CLOSED": "NORMAL", "PEEK": "PEEK", "OPEN": "OPEN", "SECURE": "NORMAL", "SHIFTED": "TILT", "EMPTY": "DROP", "OK": "NORMAL", "HOT": "DROP", "COLD": "OPEN",
   "HUMID": "OPEN", "AIR": "PEEK" };
-let setup = { thr: { freefall_s: 0.095, tilt_max_deg: 66, light_rise: 384 }, tilt_warn: 30, peek: 25 };
+let setup = { thr: { freefall_s: 0.095, tilt_max_deg: 66, light_rise: 384 }, tilt_warn: 35, peek: 25 };
 const NAMES = { freefall_s: "free fall", peak_g: "peak", tilt_max_deg: "tilt", motion_rms_g: "motion",
                 duration_s: "duration", light_rise: "light rise", light_fall: "light drop" };
 const UNITS = { freefall_s: " s", peak_g: " g", tilt_max_deg: "°", motion_rms_g: " g", duration_s: " s", light_rise: "", light_fall: "" };
@@ -155,6 +155,7 @@ function short(e) {
   if (e.cls === "TIP") return `${Math.round(e.tilt_max_deg)}°`;
   if (e.cls === "TILT") return `over ${setup.tilt_warn}° for ${e.tilt_hold_s} s (rule)`;
   if (e.cls === "PEEK") return `light +${Math.round(e.light_rise)} (rule)`;
+  if (e.cls === "ROUGH") return `${e.peak_g.toFixed(1)} g, ${e.n_impacts} impact${e.n_impacts === 1 ? "" : "s"}, no drop (rule)`;
   if (e.cls === "OPEN") return `light +${Math.round(e.light_rise)}`;
   return `${e.duration_s.toFixed(1)} s`;
 }
@@ -175,6 +176,7 @@ function showLive(d) {
   const c = COLORS[d.hcls] || COLORS.IDLE;
   document.getElementById("decision").style.borderLeftColor = c;
   const cls = document.getElementById("cls"); cls.textContent = d.head; cls.style.color = c;
+  cls.style.fontSize = d.head.length > 11 ? "clamp(2.2rem, 5.2vw, 4.6rem)" : "";
   document.getElementById("headline").textContent = d.sub || "";
   const t = d.tiles || {};
   for (const k of ["motion", "orient", "lid", "contents", "env"]) if (t[k]) setTile("t_" + k, t[k][0], t[k][1]);
@@ -188,7 +190,7 @@ function showAlerts(d) {
   const bad = d.verdict !== "ACCEPT", c = bad ? COLORS.DROP : COLORS.NORMAL;
   document.getElementById("verdict").style.borderLeftColor = c;
   const v = document.getElementById("vword"); v.textContent = d.verdict; v.style.color = c;
-  const KC = { DROP: "DROP", TIPPED: "TIP", TILTED: "TILT", OPEN: "OPEN", PEEK: "PEEK", SHIFTED: "TILT", EMPTY: "DROP", TEMP: "DROP", HUMID: "OPEN", AIR: "PEEK" };
+  const KC = { DROP: "DROP", ROUGH: "ROUGH", TIPPED: "TIP", TILTED: "TILT", OPEN: "OPEN", PEEK: "PEEK", SHIFTED: "TILT", EMPTY: "DROP", TEMP: "DROP", HUMID: "OPEN", AIR: "PEEK" };
   document.getElementById("alerts").innerHTML = d.alerts.length ? d.alerts.slice().reverse().map(a =>
     `<li><span class="t">${a.wall}</span><span><b style="color:${COLORS[KC[a.kind]] || COLORS.DROP}">${a.kind}</b> · ${a.text}</span></li>`).join("")
     : `<li><span class="t"></span><span style="color:var(--muted)">No alerts.</span></li>`;
@@ -204,7 +206,7 @@ function showProgress(d) {
 }
 const TRUTH_CLS = { carry: "NORMAL", setdown: "NORMAL", stairs: "NORMAL", clap: "NORMAL", bright: "NORMAL", hold: "NORMAL", band: "NORMAL",
   drop10: "DROP", drop20: "DROP", drop30: "DROP", dropedge: "DROP", tipside: "TIP", tipflip: "TIP", open: "OPEN", openquiet: "OPEN", peek: "PEEK", tilt: "TILT",
-  dropsoft: "DROP", drop5: "DROP", dropwalk: "DROP", toss: "DROP", slam: "NORMAL", shake: "NORMAL", knock: "NORMAL",
+  dropsoft: "DROP", drop5: "DROP", dropwalk: "DROP", toss: "DROP", slam: "ROUGH", shake: "ROUGH", knock: "NORMAL",
   tipslow: "TIP", tipback: "TIP", openhold: "OPEN", opendim: "OPEN" };
 
 function renderReport() {
