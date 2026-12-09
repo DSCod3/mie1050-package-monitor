@@ -356,6 +356,10 @@ class Engine:
         if self.fine:                       # --fine: the learned eight-class model names the finished event and corrects its alert
             xf = np.array([[float(f[c]) for c in self.fine["features"]]])
             cls = str(self.fine["model"].predict(xf)[0]); prob = float(self.fine["model"].predict_proba(xf).max())
+            if cls in ("OPEN", "PEEK") and f["light_rise"] < PEEK_THR:
+                cls, prob = tree_cls, None          # a lid class needs light: without a rise the detector could see, keep the tree's answer
+            elif self.open_override and cls in ("OPEN", "PEEK"):
+                cls = "OPEN" if f["light_rise"] > self.thr["light_rise"] else "PEEK"      # --open-light: this room's level decides peek or open, not the rooms the model was trained in
             self.fine_alerts(cls, f, s)
         elif tree_cls == "NORMAL":
             if f["peak_g"] > self.opt.rough_g or f["n_impacts"] >= self.opt.rough_impacts:

@@ -38,8 +38,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import joblib
+from math import comb
 from sklearn.tree import DecisionTreeClassifier, export_text
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, ExtraTreesClassifier
 from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -67,7 +68,18 @@ MODELS = {
     "rules": None,
     "tree5": lambda: DecisionTreeClassifier(max_depth=5, min_samples_leaf=2, random_state=0, class_weight="balanced"),
     "forest": lambda: RandomForestClassifier(n_estimators=300, min_samples_leaf=2, random_state=0, class_weight="balanced"),
+    # extremely randomised trees: like the forest, but each split threshold is drawn at random, which smooths the class borders on small data
+    "extra": lambda: ExtraTreesClassifier(n_estimators=300, min_samples_leaf=2, random_state=0, class_weight="balanced"),
 }
+LEARNED = ("tree5", "forest", "extra")
+
+
+def mcnemar(ok_a, ok_b):
+    """Paired test for two classifiers on the same events: exact two-sided binomial test on the events only one of them gets right."""
+    only_a, only_b = int((ok_a & ~ok_b).sum()), int((~ok_a & ok_b).sum())
+    n, k = only_a + only_b, min(only_a, only_b)
+    p = min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2 ** n) if n else 1.0
+    return only_a, only_b, p
 
 
 def load(path):
@@ -100,7 +112,7 @@ def main():
     ap = argparse.ArgumentParser(description="Train and test the eight-class model")
     ap.add_argument("files", nargs="+")
     ap.add_argument("--out", default="data/results/fine")
-    ap.add_argument("--model", choices=["auto", "tree5", "forest"], default="auto", help="model to save for the live page (auto: the better one on held-out data)")
+    ap.add_argument("--model", choices=["auto", "tree5", "forest", "extra"], default="auto", help="model to save for the live page (auto: the better one on held-out data)")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     data = pd.concat([load(p) for p in a.files], ignore_index=True)
@@ -142,17 +154,24 @@ def main():
     # the number that decides: with two operators, the one with the least data is "the new person" (the model trains on everybody else)
     col = data.operator.value_counts().idxmin() if key == "operator" else "ALL"
     score = {n: summary["tests"][key][n][col] for n in MODELS}
-    best = a.model if a.model != "auto" else max(("tree5", "forest"), key=lambda n: score[n])
+    best = a.model if a.model != "auto" else max(LEARNED, key=lambda n: score[n])
     n_test = int((data.operator == col).sum()) if key == "operator" else len(data)
     se = 100 * np.sqrt(score["rules"] / 100 * (1 - score["rules"] / 100) / n_test)       # one standard error of an accuracy on n_test events
     diff = score[best] - score["rules"]
-    verdict = "tie" if abs(diff) <= se else ("learned_better" if diff > 0 else "rules_better")
+    # the same events are scored by both, so the fair test is paired: count the events only one of the two gets right
+    mask = (data.operator == col).values if key == "operator" else np.ones(len(data), bool)
+    truth = data.cls8.values[mask]
+    only_m, only_r, pval = mcnemar(preds[(key, best)][mask] == truth, preds[(key, "rules")][mask] == truth)
+    verdict = ("learned_better" if diff > 0 else "rules_better") if pval < 0.05 else ("tie" if abs(diff) <= se else ("learned_ahead" if diff > 0 else "rules_ahead"))
     wins = verdict == "learned_better"
     print(f"\nHeld-out accuracy ({'new operator: ' + col if key == 'operator' else 'new session'}): " + ", ".join(f"{n} {v}%" for n, v in score.items()))
-    print(f"Saved model: {best}. {diff:+.1f} points against the hand rules on {n_test} events (one standard error is about {se:.1f} points). " +
-          {"learned_better": "It beats the hand rules: use it on the live page with --fine.",
-           "tie": "That is a TIE: the difference is inside the noise. Keep the live page on the rules, and report it as a tie.",
-           "rules_better": "It does NOT beat the hand rules. Keep the live page on the rules, and report this result as it is."}[verdict])
+    print(f"Saved model: {best}. {diff:+.1f} points against the hand rules on {n_test} events (one standard error is about {se:.1f} points). "
+          f"Paired: {only_m} events only the model gets right, {only_r} only the rules, exact p = {pval:.2f}. " +
+          {"learned_better": "It beats the hand rules (p < 0.05).",
+           "learned_ahead": "It is AHEAD of the hand rules, but not significantly: report it as promising, not proven. It was also the best of several models tried on this same test.",
+           "tie": "That is a TIE: the difference is inside the noise.",
+           "rules_ahead": "The hand rules are ahead, not significantly.",
+           "rules_better": "It does NOT beat the hand rules (p < 0.05)."}[verdict])
 
     final = MODELS[best](); final.fit(data[FEATS].values, data["cls8"].values)
     joblib.dump({"model": final, "kind": best, "features": FEATS, "classes": list(final.classes_), "trained_on": sorted(data.session.unique()),
@@ -161,19 +180,19 @@ def main():
     (out / "fine_tree.txt").write_text(export_text(tree, feature_names=FEATS, decimals=3))
     n_leaves, used = tree.get_n_leaves(), sorted({FEATS[i] for i in tree.tree_.feature if i >= 0})
     print(f"\nDepth-5 tree on all data: {n_leaves} leaves, uses {len(used)} features: {', '.join(used)}  (text in {out / 'fine_tree.txt'})")
-    if best == "forest":
+    if best in ("forest", "extra"):
         imp = pd.Series(final.feature_importances_, index=FEATS).sort_values(ascending=False)
-        print("forest feature importance: " + ", ".join(f"{k} {v:.2f}" for k, v in imp.head(8).items()))
+        print(f"{best} feature importance: " + ", ".join(f"{k} {v:.2f}" for k, v in imp.head(8).items()))
         summary["importance"] = {k: round(float(v), 3) for k, v in imp.items()}
-    summary.update(saved_model=best, held_out=score, test=key, tested_on=col, learned_beats_rules=bool(wins), verdict=verdict, n_test=n_test, standard_error=round(float(se), 1), tree_leaves=int(n_leaves), tree_features=used)
+    summary.update(paired=dict(only_model=only_m, only_rules=only_r, p=round(pval, 3)), saved_model=best, held_out=score, test=key, tested_on=col, learned_beats_rules=bool(wins), verdict=verdict, n_test=n_test, standard_error=round(float(se), 1), tree_leaves=int(n_leaves), tree_features=used)
     (out / "fine_summary.json").write_text(json.dumps(summary, indent=1))
     data.assign(**{f"{g}_{n}": p for (g, n), p in preds.items()})[["session", "operator", "label", "cls8"] + [f"{g}_{n}" for (g, n) in preds]].to_csv(out / "fine_predictions.csv", index=False)
 
     groups = sorted(data[key].unique()) + ["ALL"]
-    fig, ax = plt.subplots(figsize=(9, 4.6)); w = 0.26
-    for j, (name, col) in enumerate(zip(MODELS, ("#A9A69F", "#1F5FBF", "#C5281C"))):
+    fig, ax = plt.subplots(figsize=(10, 4.6)); w = 0.2
+    for j, (name, col) in enumerate(zip(MODELS, ("#A9A69F", "#1F5FBF", "#A9772F", "#C5281C"))):
         vals = [summary["tests"][key][name][g] for g in groups]
-        b = ax.bar(np.arange(len(groups)) + (j - 1) * w, vals, w, label={"rules": "hand rules (no training)", "tree5": "depth-5 tree", "forest": "random forest"}[name], color=col)
+        b = ax.bar(np.arange(len(groups)) + (j - 1.5) * w, vals, w, label={"rules": "hand rules (no training)", "tree5": "depth-5 tree", "forest": "random forest (300 trees)", "extra": "extra trees (300 trees)"}[name], color=col)
         for r, v in zip(b, vals):
             ax.text(r.get_x() + r.get_width() / 2, v + 1, f"{v:.0f}", ha="center", fontsize=9)
     ax.set_xticks(range(len(groups))); ax.set_xticklabels([f"tested on\n{g}" for g in groups[:-1]] + ["all held-out\nevents"])
