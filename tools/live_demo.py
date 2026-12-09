@@ -830,7 +830,16 @@ def main():
     if a.fine:
         import joblib
         mp = Path(a.fine) if Path(a.fine).is_absolute() else ROOT / a.fine
-        a.fine_obj = joblib.load(mp)
+        try:                                # a saved model only loads with the scikit-learn version that wrote it, so test it before trusting it
+            a.fine_obj = joblib.load(mp)
+            a.fine_obj["model"].predict_proba(np.zeros((1, len(a.fine_obj["features"]))))
+        except Exception as err:
+            import train_fine as TF
+            tabs = [ROOT / "data" / f"{s}_features.csv" for s in ("S1_camilo_blue_all", "S2_camilo_blue", "S3_camilo_fine", "S4_dhruv_fine")]
+            print(f"Could not use {mp.name} ({type(err).__name__}). Training the eight-class model now from {len(tabs)} feature tables.")
+            fd = pd.concat([TF.load(p) for p in tabs], ignore_index=True)
+            fm = TF.MODELS["extra"](); fm.fit(fd[TF.FEATS].values, fd["cls8"].values)
+            a.fine_obj = {"model": fm, "kind": "extra", "features": TF.FEATS, "classes": list(fm.classes_), "trained_on": sorted(fd.session.unique()), "held_out": {"extra": "not tested in this run"}}
         print(f"Learned model for finished events: {a.fine_obj['kind']}, classes {', '.join(a.fine_obj['classes'])}, "
               f"trained on {', '.join(a.fine_obj['trained_on'])}, held-out accuracy {a.fine_obj['held_out'].get(a.fine_obj['kind'])}%")
     hub = Hub()
