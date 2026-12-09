@@ -55,6 +55,13 @@
     "S3_camilo_fine": 86.8,
     "S4_dhruv_fine": 79.5,
     "ALL": 85.9
+   },
+   "extra": {
+    "S1_camilo_blue_all": 91.7,
+    "S2_camilo_blue": 91.5,
+    "S3_camilo_fine": 83.8,
+    "S4_dhruv_fine": 82.2,
+    "ALL": 87.3
    }
   },
   "session_recall": {
@@ -97,6 +104,16 @@
     "TILT": 94.0,
     "OPEN": 100.0,
     "PEEK": 71.0
+   },
+   "extra": {
+    "NORMAL": 84.0,
+    "DROP": 94.0,
+    "TOSS": 100.0,
+    "ROUGH": 53.0,
+    "TIP": 89.0,
+    "TILT": 94.0,
+    "OPEN": 100.0,
+    "PEEK": 82.0
    }
   },
   "operator": {
@@ -114,6 +131,11 @@
     "camilo": 67.3,
     "dhruv": 79.5,
     "ALL": 70.4
+   },
+   "extra": {
+    "camilo": 72.5,
+    "dhruv": 82.2,
+    "ALL": 75.0
    }
   },
   "operator_recall": {
@@ -156,19 +178,52 @@
     "TILT": 94.0,
     "OPEN": 45.0,
     "PEEK": 82.0
+   },
+   "extra": {
+    "NORMAL": 63.0,
+    "DROP": 94.0,
+    "TOSS": 100.0,
+    "ROUGH": 53.0,
+    "TIP": 91.0,
+    "TILT": 94.0,
+    "OPEN": 45.0,
+    "PEEK": 94.0
    }
   }
  },
- "saved_model": "tree5",
+ "importance": {
+  "light_rise": 0.139,
+  "tilt_max_deg": 0.127,
+  "freefall_s": 0.109,
+  "tilt_time_s": 0.094,
+  "launch_g": 0.085,
+  "motion_rms_g": 0.083,
+  "peak_g": 0.073,
+  "n_impacts": 0.06,
+  "duration_s": 0.059,
+  "ff_runs": 0.055,
+  "impact_g": 0.039,
+  "pre_motion_g": 0.028,
+  "tilt_deg": 0.019,
+  "settle_s": 0.018,
+  "light_fall": 0.014
+ },
+ "paired": {
+  "only_model": 7,
+  "only_rules": 3,
+  "p": 0.344
+ },
+ "saved_model": "extra",
  "held_out": {
   "rules": 76.7,
   "tree5": 79.5,
-  "forest": 79.5
+  "forest": 79.5,
+  "extra": 82.2
  },
  "test": "operator",
  "tested_on": "dhruv",
  "learned_beats_rules": false,
- "verdict": "tie",
+ "verdict": "learned_ahead",
  "n_test": 73,
  "standard_error": 4.9,
  "tree_leaves": 12,
