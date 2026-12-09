@@ -1,0 +1,92 @@
+line,board_time_ms,typed_raw,typed,fix,events,decision
+1,59671,slam,slam,,,"no event in its window, not used"
+2,73311,x,x,,1,x: 1 event(s) discarded
+3,83191,x,x,,,x: 0 event(s) discarded
+4,99662,x,x,,2,x: 1 event(s) discarded
+5,111151,x,x,,,x: 0 event(s) discarded
+6,118741,drop30,drop30,,,"no event in its window, not used"
+7,125501,x,x,,,x: 0 event(s) discarded
+8,137071,peek,peek,,3,event 3
+9,148841,shake,shake,,4,event 4
+10,163851,tilt,tilt,,5,event 5
+11,179451,tipback,tipback,,6,event 6
+12,228991,dropsoft,dropsoft,,7,event 7
+13,248511,peek,peek,,8,event 8
+14,259871,shake,shake,,9,event 9
+15,273151,toss,toss,,10,event 10
+16,281021,knock,knock,,11,event 11
+17,293271,drop5,drop5,,12,event 12
+18,301851,knock,knock,,13,event 13
+19,310641,peek,peek,,14,event 14
+20,365951,x,x,,"15,16",x: 2 event(s) discarded
+21,402351,tilt,tilt,,17,event 17
+22,423351,openhold,openhold,,18,event 18
+23,439371,openhold,openhold,,19,event 19
+24,451431,tilt,tilt,,20,event 20
+25,461751,tilt,tilt,,21,event 21
+26,474731,openhold,openhold,,22,event 22
+27,485671,open,open,,23,event 23
+28,497531,peek,peek,,24,event 24
+29,558481,x,x,,"25,26,27,28",x: 4 event(s) discarded
+30,572562,dropwalk,dropwalk,,29,event 29
+31,596521,toss,toss,,30,event 30
+32,620301,carry,carry,,31,event 31
+33,638781,toss,toss,,"32,33",event 33
+34,655971,tipback,tipback,,"34,35",event 35
+35,677481,tipside,tipside,,36,event 36
+36,696551,tipside,tipside,,37,event 37
+37,709631,drop10,drop10,,38,event 38
+38,722381,slam,slam,,39,event 39
+39,735851,tosstoss,toss,S4_dhruv_fine_fixes.csv: typo 'tosstoss'; the toss is event 40 (free fall 0.42 s),40,event 40
+40,761571,peekx,peek,"S4_dhruv_fine_fixes.csv: typo 'peekx'; sheet #32 is peek; event 41, light +201",41,event 41
+41,766951,x,x,,42,x: 1 event(s) discarded
+42,792931,x,x,,,x: 0 event(s) discarded
+43,802101,toss,toss,,43,event 43
+44,811931,peek,peek,,44,event 44
+45,827631,open,open,,45,event 45
+46,837271,toss,toss,,46,event 46
+47,852021,drop20,drop20,,"47,48",event 48
+48,861551,drop10,drop10,,49,event 49
+49,871121,drop5,drop5,,50,event 50
+50,887701,setdown,setdown,,51,event 51
+51,905251,tilt,tilt,,52,event 52
+52,931381,carry,carry,,"53,54",event 54
+53,944951,slam,slam,,55,event 55
+54,962431,shake,shake,,56,event 56
+55,972051,setdown,setdown,,57,event 57
+56,982171,setdown,setdown,,58,event 58
+57,1005341,carry,carry,,59,event 59
+58,1013581,drop20,drop20,,60,event 60
+59,1023151,peek,peek,,61,event 61
+60,1037311,tilt,tilt,,62,event 62
+61,1049171,toss,toss,,63,event 63
+62,1060562,tilt,tilt,,64,event 64
+63,1071771,toss,toss,,65,event 65
+64,1093562,tpiflip,tpiflip,,,"not a known label, ignored"
+65,1096821,tipflip,tipflip,,66,event 66
+66,1107181,knock,knock,,67,event 67
+67,1115091,toss,toss,,68,event 68
+68,1136562,tipslow,tipslow,,"69,70",event 70
+69,1160141,carry,carry,,71,event 71
+70,1177051,tipflip,tipflip,,72,event 72
+71,1186301,slam,slam,,73,event 73
+72,1204841,shake,shake,,74,event 74
+73,1243241,dropsoftdropsoft,dropsoft,S4_dhruv_fine_fixes.csv: typo 'dropsoftdropsoft' typed after the drop; the drop is event 76 (free fall 0.21 s),"75,76",event 76
+74,1246741,dropsoft,x,S4_dhruv_fine_fixes.csv: retyped dropsoft took a 0.06 s bump (event 77) after the drop; event 76 is labelled by the fixed typo line,77,x: 1 event(s) discarded
+75,1257662,x,x,,78,x: 1 event(s) discarded
+76,1266762,setdown,setdown,,79,event 79
+77,1282162,slam,slam,,80,event 80
+78,1296862,tilt,tilt,,81,event 81
+79,1304551,x,x,,82,x: 1 event(s) discarded
+80,1313841,peek,peek,,83,event 83
+81,1325781,peek,peek,,84,event 84
+82,1340501,tipside,tipside,,85,event 85
+83,1363121,carry,carry,,86,event 86
+84,1384851,dropwalk,dropwalk,,87,event 87
+85,1394951,x,x,,88,x: 1 event(s) discarded
+86,1413962,drop30,drop30,,"89,90,91",event 91
+87,1425851,shake,shake,,92,event 92
+88,1447221,tipslow,tipslow,,93,event 93
+89,1459641,open,open,,94,event 94
+90,1506241,opendim,opendim,,"95,96,97",event 97
+91,1522162,opendim,opendim,,"98,99",event 99

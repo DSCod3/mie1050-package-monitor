@@ -1,0 +1,240 @@
+{
+ "events": 284,
+ "sessions": [
+  "S1_camilo_blue_all",
+  "S2_camilo_blue",
+  "S3_camilo_fine",
+  "S4_dhruv_fine"
+ ],
+ "classes": [
+  "NORMAL",
+  "DROP",
+  "TOSS",
+  "ROUGH",
+  "TIP",
+  "TILT",
+  "OPEN",
+  "PEEK"
+ ],
+ "features": [
+  "freefall_s",
+  "peak_g",
+  "tilt_max_deg",
+  "motion_rms_g",
+  "duration_s",
+  "light_rise",
+  "light_fall",
+  "n_impacts",
+  "ff_runs",
+  "pre_motion_g",
+  "settle_s",
+  "tilt_deg",
+  "launch_g",
+  "impact_g",
+  "tilt_time_s"
+ ],
+ "tests": {
+  "session": {
+   "rules": {
+    "S1_camilo_blue_all": 95.8,
+    "S2_camilo_blue": 100.0,
+    "S3_camilo_fine": 83.8,
+    "S4_dhruv_fine": 76.7,
+    "ALL": 89.1
+   },
+   "tree5": {
+    "S1_camilo_blue_all": 95.8,
+    "S2_camilo_blue": 74.6,
+    "S3_camilo_fine": 66.2,
+    "S4_dhruv_fine": 79.5,
+    "ALL": 79.2
+   },
+   "forest": {
+    "S1_camilo_blue_all": 88.9,
+    "S2_camilo_blue": 88.7,
+    "S3_camilo_fine": 86.8,
+    "S4_dhruv_fine": 79.5,
+    "ALL": 85.9
+   },
+   "extra": {
+    "S1_camilo_blue_all": 91.7,
+    "S2_camilo_blue": 91.5,
+    "S3_camilo_fine": 83.8,
+    "S4_dhruv_fine": 82.2,
+    "ALL": 87.3
+   }
+  },
+  "session_recall": {
+   "n": {
+    "NORMAL": 99,
+    "DROP": 52,
+    "TOSS": 15,
+    "ROUGH": 19,
+    "TIP": 35,
+    "TILT": 16,
+    "OPEN": 31,
+    "PEEK": 17
+   },
+   "rules": {
+    "NORMAL": 95.0,
+    "DROP": 92.0,
+    "TOSS": 100.0,
+    "ROUGH": 47.0,
+    "TIP": 97.0,
+    "TILT": 94.0,
+    "OPEN": 100.0,
+    "PEEK": 41.0
+   },
+   "tree5": {
+    "NORMAL": 81.0,
+    "DROP": 77.0,
+    "TOSS": 100.0,
+    "ROUGH": 32.0,
+    "TIP": 89.0,
+    "TILT": 69.0,
+    "OPEN": 87.0,
+    "PEEK": 88.0
+   },
+   "forest": {
+    "NORMAL": 81.0,
+    "DROP": 90.0,
+    "TOSS": 100.0,
+    "ROUGH": 58.0,
+    "TIP": 94.0,
+    "TILT": 94.0,
+    "OPEN": 100.0,
+    "PEEK": 71.0
+   },
+   "extra": {
+    "NORMAL": 84.0,
+    "DROP": 94.0,
+    "TOSS": 100.0,
+    "ROUGH": 53.0,
+    "TIP": 89.0,
+    "TILT": 94.0,
+    "OPEN": 100.0,
+    "PEEK": 82.0
+   }
+  },
+  "operator": {
+   "rules": {
+    "camilo": 93.4,
+    "dhruv": 76.7,
+    "ALL": 89.1
+   },
+   "tree5": {
+    "camilo": 73.0,
+    "dhruv": 79.5,
+    "ALL": 74.6
+   },
+   "forest": {
+    "camilo": 67.3,
+    "dhruv": 79.5,
+    "ALL": 70.4
+   },
+   "extra": {
+    "camilo": 72.5,
+    "dhruv": 82.2,
+    "ALL": 75.0
+   }
+  },
+  "operator_recall": {
+   "n": {
+    "NORMAL": 99,
+    "DROP": 52,
+    "TOSS": 15,
+    "ROUGH": 19,
+    "TIP": 35,
+    "TILT": 16,
+    "OPEN": 31,
+    "PEEK": 17
+   },
+   "rules": {
+    "NORMAL": 95.0,
+    "DROP": 92.0,
+    "TOSS": 100.0,
+    "ROUGH": 47.0,
+    "TIP": 97.0,
+    "TILT": 94.0,
+    "OPEN": 100.0,
+    "PEEK": 41.0
+   },
+   "tree5": {
+    "NORMAL": 90.0,
+    "DROP": 58.0,
+    "TOSS": 100.0,
+    "ROUGH": 21.0,
+    "TIP": 94.0,
+    "TILT": 100.0,
+    "OPEN": 32.0,
+    "PEEK": 88.0
+   },
+   "forest": {
+    "NORMAL": 56.0,
+    "DROP": 90.0,
+    "TOSS": 100.0,
+    "ROUGH": 58.0,
+    "TIP": 83.0,
+    "TILT": 94.0,
+    "OPEN": 45.0,
+    "PEEK": 82.0
+   },
+   "extra": {
+    "NORMAL": 63.0,
+    "DROP": 94.0,
+    "TOSS": 100.0,
+    "ROUGH": 53.0,
+    "TIP": 91.0,
+    "TILT": 94.0,
+    "OPEN": 45.0,
+    "PEEK": 94.0
+   }
+  }
+ },
+ "importance": {
+  "light_rise": 0.139,
+  "tilt_max_deg": 0.127,
+  "freefall_s": 0.109,
+  "tilt_time_s": 0.094,
+  "launch_g": 0.085,
+  "motion_rms_g": 0.083,
+  "peak_g": 0.073,
+  "n_impacts": 0.06,
+  "duration_s": 0.059,
+  "ff_runs": 0.055,
+  "impact_g": 0.039,
+  "pre_motion_g": 0.028,
+  "tilt_deg": 0.019,
+  "settle_s": 0.018,
+  "light_fall": 0.014
+ },
+ "paired": {
+  "only_model": 7,
+  "only_rules": 3,
+  "p": 0.344
+ },
+ "saved_model": "extra",
+ "held_out": {
+  "rules": 76.7,
+  "tree5": 79.5,
+  "forest": 79.5,
+  "extra": 82.2
+ },
+ "test": "operator",
+ "tested_on": "dhruv",
+ "learned_beats_rules": false,
+ "verdict": "learned_ahead",
+ "n_test": 73,
+ "standard_error": 4.9,
+ "tree_leaves": 12,
+ "tree_features": [
+  "freefall_s",
+  "light_rise",
+  "motion_rms_g",
+  "peak_g",
+  "settle_s",
+  "tilt_deg",
+  "tilt_max_deg",
+  "tilt_time_s"
+ ]
+}

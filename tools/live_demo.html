@@ -8,6 +8,7 @@
   :root {
     --bg: #f4f2ee; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e0da;
     --normal: #2f7d4f; --drop: #c62828; --tip: #c77700; --open: #1e5bb8; --idle: #8a8a90;
+    --peek: #7b3fa0; --tilt: #b58900; --transit: #0f7c8a;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
@@ -27,11 +28,26 @@
   .col { display: flex; flex-direction: column; gap: 1.1rem; min-height: 0; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
 
-  #decision { padding: 1.3rem 1.8rem 1.4rem; border-left: 14px solid var(--idle); transition: border-color .3s; }
+  #decision { padding: 1rem 1.6rem 1.1rem; border-left: 14px solid var(--idle); transition: border-color .15s; }
   #decision .k { color: var(--muted); font-size: .95rem; text-transform: uppercase; letter-spacing: .08em; }
-  #cls { font-size: clamp(3.5rem, 9vw, 7.5rem); font-weight: 800; line-height: 1; margin: .25rem 0 .35rem; letter-spacing: -.02em; color: var(--idle); }
-  #headline { font-size: clamp(1.3rem, 2.3vw, 2rem); font-weight: 600; }
-  #why { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+  #cls { font-size: clamp(3rem, 7.2vw, 6.2rem); font-weight: 800; line-height: 1; margin: .2rem 0 .3rem; letter-spacing: -.02em; color: var(--idle); white-space: nowrap; }
+  #headline { font-size: clamp(1.05rem, 1.7vw, 1.5rem); font-weight: 600; color: var(--muted); }
+  #tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: .6rem; margin-top: .9rem; }
+  .tile { background: var(--bg); border-radius: 10px; padding: .5rem .65rem .55rem; border-top: 5px solid var(--idle); min-width: 0; }
+  .tile .tl { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .tile .ts { font-size: clamp(1rem, 1.5vw, 1.35rem); font-weight: 750; line-height: 1.15; margin-top: .1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .tv { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.1em; }
+  .tile .tb { margin-top: .25rem; display: flex; gap: .3rem; }
+  .tile button, #newpkg { font: inherit; font-size: .72rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .1rem .4rem; color: var(--muted); cursor: pointer; }
+  #verdict { padding: 1rem 1.2rem .9rem; border-left: 14px solid var(--normal); }
+  #verdict h2 { margin: 0; font-size: .95rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-weight: 600; display: flex; align-items: center; }
+  #newpkg { margin-left: auto; font-size: .8rem; padding: .25rem .6rem; text-transform: none; letter-spacing: 0; }
+  #vword { font-size: clamp(2.4rem, 4.6vw, 4rem); font-weight: 800; line-height: 1.05; color: var(--normal); letter-spacing: -.02em; }
+  #alerts { list-style: none; margin: .4rem 0 0; padding: 0; max-height: 11.5rem; overflow-y: auto; }
+  #alerts li { display: grid; grid-template-columns: 4.4rem 1fr; gap: .5rem; padding: .32rem 0; border-top: 1px solid var(--line); font-size: .98rem; }
+  #alerts .t { color: var(--muted); font-variant-numeric: tabular-nums; }
+  #alerts b { font-weight: 700; }
+  #prog { font-size: .9rem; color: var(--muted); margin-top: .5rem; min-height: 1.2em; }
   .step { font-size: .95rem; background: var(--bg); border-radius: 8px; padding: .3rem .65rem; color: var(--muted); }
   .step b { color: var(--ink); font-weight: 600; }
   .flash { animation: flash .9s ease-out; }
@@ -47,10 +63,12 @@
   #report h2 { margin: 0 0 .8rem; font-size: 1.15rem; display: flex; align-items: center; }
   #report h2 button { margin-left: auto; font: inherit; font-size: .8rem; font-weight: 500; background: none;
     border: 1px solid var(--line); border-radius: 8px; padding: .25rem .6rem; color: var(--muted); cursor: pointer; }
-  #counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; margin-bottom: .9rem; }
+  #counts { display: grid; grid-template-columns: repeat(7, 1fr); gap: .35rem; margin-bottom: .7rem; }
   .count { border-radius: 10px; padding: .55rem .4rem; text-align: center; background: var(--bg); }
-  .count .n { font-size: 2.1rem; font-weight: 750; line-height: 1.05; font-variant-numeric: tabular-nums; }
-  .count .l { font-size: .8rem; letter-spacing: .06em; font-weight: 600; }
+  .count .n { font-size: 1.6rem; font-weight: 750; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .count .l { font-size: .68rem; letter-spacing: .04em; font-weight: 600; }
+  #lastwhy { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .6rem; }
+  #lastwhy .step { font-size: .82rem; }
   #list { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
   #list li { display: grid; grid-template-columns: 4.6rem 5.6rem 1fr; gap: .6rem; align-items: baseline;
     padding: .5rem .2rem; border-top: 1px solid var(--line); font-size: 1rem; }
@@ -70,16 +88,24 @@
 <body>
 <header>
   <h1>Smart package monitor</h1>
-  <span class="sub">MIE1050 · Group 9 · accelerometer + light sensor, decision tree</span>
+  <span class="sub">MIE1050 · Group 9 · 5 sensor types · decision tree + rules</span>
   <div class="pill"><span class="dot" id="dot"></span><span id="state">connecting…</span></div>
 </header>
 <main>
   <div class="col">
     <section class="card" id="decision">
-      <div class="k" id="dk">Last event</div>
+      <div class="k" id="dk">Right now</div>
       <div id="cls">—</div>
-      <div id="headline">Waiting for the first event</div>
-      <div id="why"></div>
+      <div id="headline">Waiting for the board</div>
+      <div id="tiles">
+        <div class="tile" id="t_motion"><div class="tl">Motion</div><div class="ts">—</div><div class="tv"></div></div>
+        <div class="tile" id="t_orient"><div class="tl">Orientation</div><div class="ts">—</div><div class="tv"></div></div>
+        <div class="tile" id="t_lid"><div class="tl">Lid</div><div class="ts">—</div><div class="tv"></div></div>
+        <div class="tile" id="t_contents"><div class="tl">Contents</div><div class="ts">—</div><div class="tv"></div>
+          <div class="tb"><button id="calE" title="Bay empty now: save this distance as EMPTY">set empty</button><button id="calL" title="Payload in place now: save this distance as the start">set loaded</button></div></div>
+        <div class="tile" id="t_env"><div class="tl">Environment</div><div class="ts">—</div><div class="tv"></div><div class="tv" id="env2"></div></div>
+      </div>
+      <div id="prog"></div>
     </section>
     <section class="card" id="plots">
       <div class="plot"><span class="name" style="color:#1f5fa8">acceleration |a| (g)</span><span class="val" id="v0"></span><canvas id="p0"></canvas></div>
@@ -88,17 +114,27 @@
     </section>
   </div>
   <div class="col">
+    <section class="card" id="verdict">
+      <h2>Package verdict <button id="newpkg" title="Clear the alerts and start a new package">New package</button></h2>
+      <div id="vword">ACCEPT</div>
+      <ul id="alerts"><li><span class="t"></span><span style="color:var(--muted)">No alerts.</span></li></ul>
+    </section>
     <section class="card" id="report">
-      <h2>Shipping report <button id="clear" title="Hide the events so far">Clear</button></h2>
+      <h2>Handling events (decision tree) <button id="clear" title="Hide the events so far">Clear</button></h2>
       <div id="counts"></div>
+      <div id="lastwhy"></div>
       <ul id="list"><li class="empty">No events yet.</li></ul>
     </section>
     <div class="card" id="log"></div>
   </div>
 </main>
 <script>
-const COLORS = { NORMAL: "#2f7d4f", DROP: "#c62828", TIP: "#c77700", OPEN: "#1e5bb8" };
-const CLASSES = ["NORMAL", "DROP", "TIP", "OPEN"];
+const COLORS = { NORMAL: "#2f7d4f", DROP: "#c62828", TIP: "#c77700", OPEN: "#1e5bb8", PEEK: "#7b3fa0", TILT: "#b58900", ROUGH: "#a8431a", TOSS: "#ad1457", TRANSIT: "#0f7c8a", IDLE: "#8a8a90" };
+const CLASSES = ["NORMAL", "DROP", "TOSS", "ROUGH", "TIP", "TILT", "OPEN", "PEEK"];
+const TILE_COLORS = { "AT REST": "NORMAL", "IN TRANSIT": "TRANSIT", "FREE FALL": "DROP", "UPRIGHT": "NORMAL", "TILTED": "TILT", "TIPPED OVER": "TIP",
+  "CLOSED": "NORMAL", "PEEK": "PEEK", "OPEN": "OPEN", "SECURE": "NORMAL", "SHIFTED": "TILT", "EMPTY": "DROP", "OK": "NORMAL", "HOT": "DROP", "COLD": "OPEN",
+  "HUMID": "OPEN", "AIR": "PEEK" };
+let setup = { thr: { freefall_s: 0.095, tilt_max_deg: 66, light_rise: 384 }, tilt_warn: 35, peek: 25 };
 const NAMES = { freefall_s: "free fall", peak_g: "peak", tilt_max_deg: "tilt", motion_rms_g: "motion",
                 duration_s: "duration", light_rise: "light rise", light_fall: "light drop" };
 const UNITS = { freefall_s: " s", peak_g: " g", tilt_max_deg: "°", motion_rms_g: " g", duration_s: " s", light_rise: "", light_fall: "" };
@@ -106,6 +142,7 @@ const STATES = { waiting: "keep the box still…", armed: "watching", event: "ev
 const WINDOW_S = 20;
 
 let pts = [], events = [], clearedAt = 0, source = "";
+const post = c => fetch("/cmd/" + c, { method: "POST" }).catch(() => {});
 
 function headline(e) {
   if (e.cls === "DROP") return e.freefall_s > 0 ? `Dropped · ${e.freefall_s.toFixed(2)} s of free fall ≈ ${Math.round(e.drop_cm)} cm` : "Dropped";
@@ -113,37 +150,81 @@ function headline(e) {
   if (e.cls === "OPEN") return `Lid opened · light +${Math.round(e.light_rise)} counts`;
   return `Normal handling · ${e.duration_s.toFixed(1)} s, motion ${e.motion_rms_g.toFixed(2)} g`;
 }
-function short(e) {
+function short(e) {      // with --fine the class comes from the learned model: say so, with its confidence
+  const s = short0(e);
+  return e.model === "learned" ? s.replace(" (rule)", "") + ` · learned ${Math.round((e.p || 0) * 100)}%` : s;
+}
+function short0(e) {
+  if (e.cls === "TOSS") return `tossed and caught, ${e.freefall_s.toFixed(2)} s in the air`;
   if (e.cls === "DROP") return e.freefall_s > 0 ? `≈ ${Math.round(e.drop_cm)} cm` : "";
   if (e.cls === "TIP") return `${Math.round(e.tilt_max_deg)}°`;
+  if (e.cls === "TILT") return `over ${setup.tilt_warn}° for ${e.tilt_hold_s} s (rule)`;
+  if (e.cls === "PEEK") return `light +${Math.round(e.light_rise)} (rule)`;
+  if (e.cls === "ROUGH") return `${e.peak_g.toFixed(1)} g, ${e.n_impacts} impact${e.n_impacts === 1 ? "" : "s"}, no drop (rule)`;
   if (e.cls === "OPEN") return `light +${Math.round(e.light_rise)}`;
   return `${e.duration_s.toFixed(1)} s`;
 }
 const fmt = (v, f) => (f === "light_rise" || f === "light_fall" || f === "tilt_max_deg") ? Math.round(v) : (+v).toFixed(f === "motion_rms_g" ? 3 : 2);
 
-function showDecision(e, flash) {
-  const box = document.getElementById("decision");
-  box.style.borderLeftColor = COLORS[e.cls];
-  document.getElementById("cls").textContent = e.cls;
-  document.getElementById("cls").style.color = COLORS[e.cls];
-  document.getElementById("dk").textContent = `Event ${e.n} · ${e.wall}` + (e.truth ? ` · typed during recording: ${e.truth}` : "");
-  document.getElementById("headline").textContent = headline(e);
-  document.getElementById("why").innerHTML = "<span class='step'>tree:</span>" + e.why.map(s =>
+function showDecision(e) {      // the tree's path for the last finished event
+  document.getElementById("lastwhy").innerHTML = `<span class='step'>event ${e.n}: <b style="color:${COLORS[e.cls]}">${e.cls}</b></span>` + (e.model === "learned" ? `<span class='step'>learned 8-class model (${Math.round((e.p || 0) * 100)}%)</span><span class='step'>·</span>` : "") + `<span class='step'>tree:</span>` + e.why.map(s =>
     `<span class="step">${NAMES[s.feature]} <b>${fmt(s.value, s.feature)}${UNITS[s.feature]}</b> ${s.op === "<=" ? "≤" : "&gt;"} ${fmt(s.thr, s.feature)}</span>`).join("<span class='step'>→</span>");
-  if (flash) { box.classList.remove("flash"); void box.offsetWidth; box.classList.add("flash"); }
+}
+function setTile(id, st, val) {
+  const el = document.getElementById(id); if (!el) return;
+  const c = COLORS[TILE_COLORS[st]] || COLORS.IDLE;
+  el.style.borderTopColor = c;
+  const ts = el.querySelector(".ts"); ts.textContent = st || "—"; ts.style.color = c;
+  el.querySelector(".tv").textContent = val || "";
+}
+function showLive(d) {
+  const c = COLORS[d.hcls] || COLORS.IDLE;
+  document.getElementById("decision").style.borderLeftColor = c;
+  const cls = document.getElementById("cls"); cls.textContent = d.head; cls.style.color = c;
+  cls.style.fontSize = d.head.length > 11 ? "clamp(2.2rem, 5.2vw, 4.6rem)" : "";
+  document.getElementById("headline").textContent = d.sub || "";
+  const t = d.tiles || {};
+  for (const k of ["motion", "orient", "lid", "contents", "env"]) if (t[k]) setTile("t_" + k, t[k][0], t[k][1]);
+  const e = d.env || {};
+  if (e.temp_C !== undefined) {
+    document.querySelector("#t_env .tv").textContent = `${e.temp_C.toFixed(1)} °C · ${e.rh_pct.toFixed(0)} % RH` + (t.env && t.env[1] ? " · " + t.env[1] : "");
+    document.getElementById("env2").textContent = `${e.press_hPa} hPa (${e.dh_m >= 0 ? "+" : ""}${e.dh_m} m) · gas ${e.gas_kohm} kΩ` + (e.gas_pct === null || e.gas_pct === undefined ? "" : ` (${e.gas_pct >= 0 ? "+" : ""}${e.gas_pct} %)`);
+  }
+}
+function showAlerts(d) {
+  const bad = d.verdict !== "ACCEPT", c = bad ? COLORS.DROP : COLORS.NORMAL;
+  document.getElementById("verdict").style.borderLeftColor = c;
+  const v = document.getElementById("vword"); v.textContent = d.verdict; v.style.color = c;
+  const KC = { DROP: "DROP", TOSS: "TOSS", ROUGH: "ROUGH", TIPPED: "TIP", TILTED: "TILT", OPEN: "OPEN", PEEK: "PEEK", SHIFTED: "TILT", EMPTY: "DROP", TEMP: "DROP", HUMID: "OPEN", AIR: "PEEK" };
+  document.getElementById("alerts").innerHTML = d.alerts.length ? d.alerts.slice().reverse().map(a =>
+    `<li><span class="t">${a.wall}</span><span><b style="color:${COLORS[KC[a.kind]] || COLORS.DROP}">${a.kind}</b> · ${a.text}</span></li>`).join("")
+    : `<li><span class="t"></span><span style="color:var(--muted)">No alerts.</span></li>`;
+}
+function showProgress(d) {
+  const el = document.getElementById("prog");
+  if (!d.active) { el.textContent = ""; return; }
+  let extra = "";
+  if (d.cls === "DROP") extra = ` · free fall ${d.freefall_s.toFixed(2)} s ≈ ${Math.round(d.drop_cm)} cm`;
+  else if (d.cls === "TIP") extra = ` · tilt ${Math.round(d.tilt_max_deg)}°`;
+  else if (d.cls === "OPEN") extra = ` · light +${Math.round(d.light_rise)}`;
+  el.innerHTML = `Event in progress (${d.duration_s.toFixed(1)} s) · tree on the event so far: <b style="color:${COLORS[d.cls]}">${d.cls}</b>${extra}`;
 }
 const TRUTH_CLS = { carry: "NORMAL", setdown: "NORMAL", stairs: "NORMAL", clap: "NORMAL", bright: "NORMAL", hold: "NORMAL", band: "NORMAL",
-  drop10: "DROP", drop20: "DROP", drop30: "DROP", dropedge: "DROP", tipside: "TIP", tipflip: "TIP", open: "OPEN", openquiet: "OPEN" };
+  drop10: "DROP", drop20: "DROP", drop30: "DROP", dropedge: "DROP", tipside: "TIP", tipflip: "TIP", open: "OPEN", openquiet: "OPEN", peek: "PEEK", tilt: "TILT",
+  dropsoft: "DROP", drop5: "DROP", dropwalk: "DROP", toss: "DROP", slam: "ROUGH", shake: "ROUGH", knock: "NORMAL",
+  tipslow: "TIP", tipback: "TIP", openhold: "OPEN", opendim: "OPEN" };
 
 function renderReport() {
   const shown = events.filter(e => e.n > clearedAt);
   document.getElementById("counts").innerHTML = CLASSES.map(c =>
     `<div class="count"><div class="n" style="color:${COLORS[c]}">${shown.filter(e => e.cls === c).length}</div><div class="l" style="color:${COLORS[c]}">${c}</div></div>`).join("");
+  if (!shown.length) document.getElementById("lastwhy").innerHTML = "";
   const list = document.getElementById("list");
   if (!shown.length) { list.innerHTML = "<li class='empty'>No events yet.</li>"; return; }
   list.innerHTML = shown.slice().reverse().map(e => {
     let truth = "";
-    if (e.truth) { const ok = TRUTH_CLS[e.truth] === e.cls; truth = `<span class="truth ${ok ? "ok" : "bad"}">typed: ${e.truth}</span>`; }
+    if (e.truth) { const want = (e.model === "learned" && e.truth === "toss") ? "TOSS" : TRUTH_CLS[e.truth];
+      const ok = want === e.cls || (e.model !== "learned" && want === e.tree_cls); truth = `<span class="truth ${ok ? "ok" : "bad"}">typed: ${e.truth}</span>`; }
     return `<li><span class="t">${e.wall}</span><span class="c" style="color:${COLORS[e.cls]}">${e.cls}</span><span class="d">${short(e)} ${truth}</span></li>`;
   }).join("");
 }
@@ -194,6 +275,11 @@ function drawPlot(P) {
     g.beginPath(); g.moveTo(L, y); g.lineTo(L + W, y); g.stroke();
     g.fillText(v.toFixed(P.dec), L - 6, y + 4);
   }
+  // thresholds (from the tree and the rules)
+  const TL = P.k === 2 ? [[setup.tilt_warn, "tilt warning"], [setup.thr.tilt_max_deg, "tipped (tree)"]] : P.k === 3 ? [[setup.thr.light_rise + (vis.length ? Math.min(...vis.map(p => p[3])) : 0), "open (tree)"]] : P.k === 1 ? [[0.35, "free fall"]] : [];
+  g.save(); g.setLineDash([5, 4]); g.strokeStyle = "#b0aca4"; g.fillStyle = "#8a8a90"; g.textAlign = "right"; g.font = "11px Segoe UI, sans-serif";
+  for (const [v, name] of TL) { if (v < lo || v > hi) continue; const y = Y(v); g.beginPath(); g.moveTo(L, y); g.lineTo(L + W, y); g.stroke(); g.fillText(name, L + W - 4, y - 3); }
+  g.restore();
   // line
   g.strokeStyle = P.color; g.lineWidth = 2; g.lineJoin = "round"; g.beginPath();
   vis.forEach((p, i) => { const x = X(p[0]), y = Y(p[P.k]); i ? g.lineTo(x, y) : g.moveTo(x, y); });
@@ -209,8 +295,12 @@ function connect() {
   const es = new EventSource("/stream");
   es.onmessage = m => {
     const d = JSON.parse(m.data);
-    if (d.type === "hello") { pts = []; events = []; }
-    else if (d.type === "reset") { pts = []; }
+    if (d.type === "hello") { pts = []; events = []; renderReport(); }
+    else if (d.type === "reset") { events = []; clearedAt = 0; renderReport(); }
+    else if (d.type === "setup") setup = d;
+    else if (d.type === "live") showLive(d);
+    else if (d.type === "alerts") showAlerts(d);
+    else if (d.type === "progress") showProgress(d);
     else if (d.type === "points") {
       if (pts.length && d.p.length && d.p[0][0] < pts[pts.length - 1][0] - 1) pts = [];   // board restarted
       pts.push(...d.p); const cut = pts[pts.length - 1][0] - WINDOW_S - 2; while (pts.length && pts[0][0] < cut) pts.shift();
@@ -219,11 +309,14 @@ function connect() {
     else if (d.type === "board") log(d.text);
     else if (d.type === "event") {
       if (events.some(e => e.n === d.n)) return;
-      events.push(d); showDecision(d, true); renderReport();
+      events.push(d); showDecision(d); renderReport();
     }
   };
   es.onerror = () => { setState({ state: "page lost the laptop program, retrying…" }); document.getElementById("dot").className = "dot bad"; };
 }
+document.getElementById("newpkg").onclick = () => post("reset");
+document.getElementById("calE").onclick = () => post("cal_empty");
+document.getElementById("calL").onclick = () => post("cal_loaded");
 document.getElementById("clear").onclick = () => { clearedAt = events.length ? events[events.length - 1].n : 0; renderReport(); };
 renderReport(); connect();
 </script>

@@ -19,6 +19,8 @@ While recording
         drop10  drop20  drop30  dropedge                (DROP, height in cm, measured with a tape)
         tipside  tipflip                                (TIP)
         open  openquiet                                 (OPEN, then close and re-seal before the next event)
+        dropsoft drop5 dropwalk toss  shake  slam  knock  (edge cases and the eight-class session, see docs/TRIAL_SHEET.md)
+        tipslow  tipback  openhold  opendim  peek  tilt
         hold                                            (nothing happened: sealed-box baseline)
         band                                            (NORMAL: elastic band taken off or put back, before/after OPEN)
         x                                               (discard the event that just ended; also type it after any
@@ -46,7 +48,10 @@ except ImportError:
 
 HEADER = "time_ms,dt_us,ax_g,ay_g,az_g,light,light_seq,mic_raw,mic_pp".split(",")
 LABELS = {"carry": "NORMAL", "setdown": "NORMAL", "stairs": "NORMAL", "clap": "NORMAL", "bright": "NORMAL", "hold": "NORMAL",
-          "band": "NORMAL",
+          "band": "NORMAL", "peek": "PEEK", "tilt": "TILT",     # peek / tilt: for testing the live-demo rules, not tree classes
+          "dropsoft": "DROP", "drop5": "DROP", "dropwalk": "DROP", "toss": "DROP",   # edge cases (Dec 8), see TRIAL_SHEET.md
+          "slam": "NORMAL", "shake": "NORMAL", "knock": "NORMAL",
+          "tipslow": "TIP", "tipback": "TIP", "openhold": "OPEN", "opendim": "OPEN",
           "drop10": "DROP", "drop20": "DROP", "drop30": "DROP", "dropedge": "DROP",
           "tipside": "TIP", "tipflip": "TIP", "open": "OPEN", "openquiet": "OPEN"}
 
@@ -125,6 +130,7 @@ def main():
     amax, lmin, lmax, mmax = 0.0, 10**9, -10**9, 0        # per-second summary for the status line
     t0 = time.time()
     try:
+        env_f = None
         with open(data_path, "w", newline="") as f:
             w = csv.writer(f)
             while time.time() - t0 < a.seconds and not stop.is_set():
@@ -133,6 +139,11 @@ def main():
                     continue
                 if line.startswith("#"):
                     print(f"  [board] {line}"); continue
+                if line.startswith("E,"):                # slow sensors (ultrasonic, BME680): their own file
+                    if env_f is None:
+                        env_f = open(data_path.with_name(a.test + "_env.csv"), "w", newline="", buffering=1)
+                        env_f.write("time_ms,us_mm,temp_C,rh_pct,press_Pa,gas_ohm,env_seq\n")
+                    env_f.write(line[2:] + "\n"); continue
                 if line.startswith("time_ms,"):
                     if header is None:
                         header = line.split(","); w.writerow(header)

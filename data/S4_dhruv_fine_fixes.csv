@@ -1,0 +1,5 @@
+board_time_ms,label,reason
+735851,toss,"typo 'tosstoss'; the toss is event 40 (free fall 0.42 s)"
+761571,peek,"typo 'peekx'; sheet #32 is peek; event 41, light +201"
+1243241,dropsoft,"typo 'dropsoftdropsoft' typed after the drop; the drop is event 76 (free fall 0.21 s)"
+1246741,x,"retyped dropsoft took a 0.06 s bump (event 77) after the drop; event 76 is labelled by the fixed typo line"
