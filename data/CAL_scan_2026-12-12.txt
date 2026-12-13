@@ -1,0 +1,67 @@
+# Channel scans (key c in package_logger.ino), run by Camilo on Sat Dec 12, 2026
+# ADS1015 channels: 0 = microphone, 1 = EMF screw terminal, 2 = light, 3 = unused (pinout sheet)
+# A = EMF terminal test for a lid (reed) switch. B = on-board microphone check.
+# 1x gain = +/-4.096 V full scale, 2.0 mV per count. 4x gain = +/-1.024 V, 0.5 mV per count.
+
+## A1 EMF terminal empty
+# ch 0: min 250  max 251  mean 250  span 1  <- mic
+# ch 1: min 119  max 203  mean 153  span 84
+# ch 2: min 715  max 734  mean 723  span 19  <- light
+# ch 3: min 290  max 356  mean 345  span 66
+# (1393 passes, gain 1x)
+
+## A2 paperclip across the EMF terminal
+# ch 0: min 250  max 251  mean 250  span 1  <- mic
+# ch 1: min 229  max 585  mean 295  span 356
+# ch 2: min 677  max 717  mean 703  span 40  <- light
+# ch 3: min 298  max 355  mean 345  span 57
+# (1393 passes, gain 1x)
+
+## A3 EMF terminal empty again
+# ch 0: min 250  max 250  mean 250  span 0  <- mic
+# ch 1: min 121  max 206  mean 160  span 85
+# ch 2: min 694  max 709  mean 701  span 15  <- light
+# ch 3: min 298  max 354  mean 344  span 56
+# (1394 passes, gain 1x)
+
+## A4 paperclip across the EMF terminal again
+# ch 0: min 250  max 251  mean 250  span 1  <- mic
+# ch 1: min 296  max 982  mean 738  span 686
+# ch 2: min 584  max 733  mean 705  span 149  <- light
+# ch 3: min 288  max 355  mean 344  span 67
+# (1392 passes, gain 1x)
+
+## B1 two claps at 30 cm from the microphone
+# ch 0: min 250  max 251  mean 250  span 1  <- mic
+# ch 1: min 120  max 196  mean 152  span 76
+# ch 2: min 630  max 789  mean 746  span 159  <- light
+# ch 3: min 292  max 356  mean 345  span 64
+# (1392 passes, gain 1x)
+
+## B2 steady phone tone at 30 cm
+# ch 0: min 250  max 251  mean 250  span 1  <- mic
+# ch 1: min 121  max 196  mean 151  span 75
+# ch 2: min 678  max 783  mean 769  span 105  <- light
+# ch 3: min 290  max 356  mean 346  span 66
+# (1394 passes, gain 1x)
+
+## B3 finger over the light sensor (positive control)
+# ch 0: min 250  max 251  mean 250  span 1  <- mic
+# ch 1: min 121  max 240  mean 153  span 119
+# ch 2: min 144  max 721  mean 293  span 577  <- light
+# ch 3: min 266  max 354  mean 309  span 88
+# (1391 passes, gain 1x)
+
+## B4 two claps at 30 cm, 4x gain
+# ch 0: min 999  max 1001  mean 1000  span 2  <- mic
+# ch 1: min 478  max 838  mean 645  span 360
+# ch 2: min 2047  max 2047  mean 2047  span 0  <- light (saturated at 4x)
+# ch 3: min 581  max 642  mean 619  span 61
+# (1391 passes, gain 4x)
+
+# Reading
+# Mic: 250 counts x 2.0 mV = 0.50 V at 1x, 1000 counts x 0.5 mV = 0.50 V at 4x. Claps and a tone move it by
+# at most 2 counts (1 mV at 4x) while the light channel moves 577 counts in the same kind of scan. Mic is dead.
+# EMF: open stays at 119 to 206 counts, shorted stays at 229 or more (means 153 to 160 open, 295 and 738 shorted).
+# A reed switch on this terminal can be read with a 0.5 s rolling mean and a threshold near 225 counts.
+# A hand near the board (B3) pushed single readings to 240, so single readings are not enough.

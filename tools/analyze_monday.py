@@ -1,0 +1,459 @@
+#!/usr/bin/env python3
+"""
+MIE1050 project - calibration and test analysis for the Monday Dec 14 session (Group 9)
+
+  python tools/analyze_monday.py                     # reads data/, writes data/results/monday/
+  python tools/analyze_monday.py --data data --out data/results/monday
+
+The recordings and labels are listed in docs/MONDAY_SESSION.md. Every part is optional: a recording
+that is missing is reported and skipped, so this can be run while the session is still going.
+
+Writes, per part, a CSV table and (where useful) one PNG figure, plus summary.md with every number
+the report quotes. Figures use Liberation Sans (Arial metrics) to match the report.
+
+Parts
+  timing     all recordings: sample period, rate, late rows (dt > 15 ms)
+  faces      CAL_faces: six-face gravity calibration, offset and scale per axis, rest noise
+  ultra      CAL_ultra: ultrasonic against the tape (mm), fitted line, spread
+  light      CAL_light: light counts against the phone light meter (lux), closed-box level
+  env        'hold ref T RH' lines in any recording: BME680 against the reference
+  rep        REP_1 and REP_demo: spread of the key features, pass rate per demo step
+  sens       SENS_1, SENS_surface, SENS_env: alerts per outside stimulus, drop reading per surface
+  rel        REL_still, REL_walk, REL_usb*: alerts per hour, walk, start-up after a replug
+  ba         BA_light_room*, BA_latch_*: before and after for the two improvements
+
+Alerts are counted with the hand rules (train_fine.rules) and the saved eight-class model
+(data/results/fine/fine_model.joblib). An alert is any event a classifier does not call NORMAL.
+"""
+import argparse, re, sys
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import features as F
+from train_fine import rules, FEATS
+
+G = 9.81
+WIN_MS = (8000, 1000)          # a 'hold' window: from 8 s to 1 s before the label was typed
+for fam in ("Liberation Sans", "Arial"):
+    if any(fam in f.name for f in font_manager.fontManager.ttflist):
+        plt.rcParams["font.family"] = fam; break
+plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False, "figure.dpi": 150})
+
+
+# ---------------------------------------------------------------- helpers
+def labels(data, name):
+    p = data / f"{name}_events.csv"
+    if not p.exists():
+        return pd.DataFrame(columns=["board_time_ms", "word", "note"])
+    e = pd.read_csv(p)
+    e["text"] = e["label"].astype(str).str.strip()
+    e["word"] = e["text"].str.split().str[0].str.lower()
+    e["note"] = e["text"].str.split(n=1).str[1].fillna("").str.strip()
+    return e
+
+
+def raw(data, name):
+    p = data / f"{name}.csv"
+    return F.load(p) if p.exists() else None
+
+
+def env(data, name):
+    p = data / f"{name}_env.csv"
+    return pd.read_csv(p) if p.exists() else None
+
+
+def window(df, t_ms, col="time_ms", w=WIN_MS):
+    return df[(df[col] >= t_ms - w[0]) & (df[col] <= t_ms - w[1])]
+
+
+def model():
+    """The saved eight-class model, or None (alerts are then counted with the rules only)."""
+    try:
+        import joblib
+        m = joblib.load(Path("data/results/fine/fine_model.joblib"))
+        return m["model"], m["kind"]
+    except Exception as ex:                       # wrong sklearn version, missing file: say so and carry on
+        print(f"  (saved model not loaded: {ex}. Alerts use the hand rules only.)")
+        return None, None
+
+
+MODEL, KIND = None, None
+
+
+def events(data, name):
+    """features.py on one recording: one row per detected event, labelled, with the rules and model calls."""
+    d = raw(data, name)
+    if d is None:
+        return None
+    ev, g0s, l0s = F.detect(d)
+    f = F.features(d, ev, g0s, l0s)
+    if f.empty:
+        return f
+    f, _ = F.attach_labels(f, data / f"{name}_events.csv")
+    lab = labels(data, name)
+    # keep the note of the label each event took (the word is in f.label)
+    f["note"] = ""
+    for i, r in f.iterrows():
+        if r["label"] in ("", "DISCARD"):
+            continue
+        after = lab[lab.board_time_ms >= r["board_end_ms"]]
+        if len(after):
+            f.loc[i, "note"] = after.iloc[0]["note"]
+    f["rules"] = rules(f)
+    f["model"] = MODEL.predict(f[FEATS].values) if MODEL is not None else ""
+    return f
+
+
+def save(fig, out, name):
+    fig.tight_layout(); fig.savefig(out / name); plt.close(fig)
+
+
+def fmt(x, n=3):
+    return "" if pd.isna(x) else f"{x:.{n}g}" if abs(x) < 1000 else f"{x:,.0f}"
+
+
+# ---------------------------------------------------------------- parts
+def part_timing(data, out, S):
+    rows = []
+    for p in sorted(data.glob("*.csv")):
+        n = p.stem
+        if not re.match(r"(CAL|REP|SENS|BA|REL)_", n) or n.endswith(("_events", "_env", "_features", "_fixes", "_labelmatch")):
+            continue
+        d = pd.read_csv(p, usecols=["time_ms", "dt_us"])
+        dt = d.dt_us.iloc[1:]
+        rows.append(dict(recording=n, rows=len(d), minutes=round((d.time_ms.iloc[-1] - d.time_ms.iloc[0]) / 60000, 1),
+                         mean_dt_us=round(dt.mean(), 1), sd_dt_us=round(dt.std(), 1), max_dt_us=int(dt.max()),
+                         rate_hz=round(1e6 / dt.mean(), 2), late_rows=int((dt > 15000).sum())))
+    if not rows:
+        return "no recordings yet"
+    t = pd.DataFrame(rows); t.to_csv(out / "timing.csv", index=False)
+    allrows, late = t.rows.sum(), t.late_rows.sum()
+    S.append(f"**Sample timing.** {len(t)} recordings, {allrows:,} samples, {t.minutes.sum():.0f} min. "
+             f"Mean period {np.average(t.mean_dt_us, weights=t.rows):.1f} us (rate {1e6 / np.average(t.mean_dt_us, weights=t.rows):.2f} Hz), "
+             f"worst {t.max_dt_us.max():,} us, {late} late rows (period over 15 ms).")
+    return t.to_string(index=False)
+
+
+def part_faces(data, out, S):
+    d, lab = raw(data, "CAL_faces"), labels(data, "CAL_faces")
+    lab = lab[(lab.word == "hold") & ~lab.note.str.startswith("ref")]
+    if d is None or lab.empty:
+        return "CAL_faces missing"
+    rows = []
+    for _, r in lab.iterrows():
+        w = window(d, r.board_time_ms)
+        if len(w) < 100:
+            continue
+        m = w[["ax_g", "ay_g", "az_g"]].mean().to_numpy(); s = w[["ax_g", "ay_g", "az_g"]].std().to_numpy()
+        ax = int(np.argmax(np.abs(m)))
+        rows.append(dict(face=r.note or "?", axis="xyz"[ax], sign=int(np.sign(m[ax])), reading_g=m[ax], mag_g=np.linalg.norm(m),
+                         ax_g=m[0], ay_g=m[1], az_g=m[2], noise_mg=1000 * s.mean(), n=len(w)))
+    t = pd.DataFrame(rows)
+    if t.empty:
+        return "CAL_faces: no still windows found"
+    t.to_csv(out / "faces_windows.csv", index=False)
+    cal = []
+    for a in "xyz":
+        p = t[(t.axis == a) & (t.sign > 0)].reading_g; n = t[(t.axis == a) & (t.sign < 0)].reading_g
+        if len(p) and len(n):
+            up, dn = p.mean(), n.mean()
+            cal.append(dict(axis=a, plus_g=up, minus_g=dn, offset_mg=1000 * (up + dn) / 2, scale=(up - dn) / 2,
+                            scale_error_pct=100 * ((up - dn) / 2 - 1)))
+    c = pd.DataFrame(cal); c.to_csv(out / "faces_calibration.csv", index=False)
+    noise = t.noise_mg.mean()
+    if len(c):
+        S.append("**Accelerometer (six faces).** " + ", ".join(
+            f"{r.axis}: offset {r.offset_mg:+.0f} mg, scale {r.scale:.3f} ({r.scale_error_pct:+.1f}%)" for r in c.itertuples())
+                 + f". Rest noise {noise:.1f} mg (SD per axis, mean of the faces). "
+                 + f"Magnitude at rest {t.mag_g.min():.3f} to {t.mag_g.max():.3f} g before correction.")
+    fig, ax = plt.subplots(figsize=(6, 3))
+    for i, r in enumerate(c.itertuples()):
+        ax.bar(i - 0.18, r.plus_g - 1, 0.36, color="#1F5FBF", label="+1 g face" if i == 0 else None)
+        ax.bar(i + 0.18, -r.minus_g - 1, 0.36, color="#A9772F", label="-1 g face" if i == 0 else None)
+    ax.axhline(0, color="k", lw=0.8); ax.set_xticks(range(len(c))); ax.set_xticklabels([f"{a} axis" for a in c.axis])
+    ax.set_ylabel("reading minus 1 g (g)"); ax.legend(fontsize=8, frameon=False)
+    save(fig, out, "faces.png")
+    return c.round(4).to_string(index=False)
+
+
+def part_ultra(data, out, S):
+    e, lab = env(data, "CAL_ultra"), labels(data, "CAL_ultra")
+    lab = lab[(lab.word == "hold") & lab.note.str.match(r"^\d+(\.\d+)?$")]
+    if e is None or lab.empty:
+        return "CAL_ultra missing"
+    rows = []
+    for _, r in lab.iterrows():
+        w = window(e, r.board_time_ms); w = w[w.us_mm > 0]
+        if len(w):
+            rows.append(dict(tape_mm=float(r.note), mean_mm=w.us_mm.mean(), sd_mm=w.us_mm.std(), n=len(w),
+                             error_mm=w.us_mm.mean() - float(r.note), dropouts=int((window(e, r.board_time_ms).us_mm <= 0).sum())))
+    t = pd.DataFrame(rows)
+    if t.empty:
+        return "CAL_ultra: no echoes in the windows"
+    k, b = np.polyfit(t.tape_mm, t.mean_mm, 1) if len(t) > 1 else (np.nan, np.nan)
+    t.to_csv(out / "ultra.csv", index=False)
+    S.append(f"**Ultrasonic in the bay.** {len(t)} distances, {int(t.n.sum())} readings. Error against the tape "
+             f"{t.error_mm.min():+.1f} to {t.error_mm.max():+.1f} mm (mean absolute {t.error_mm.abs().mean():.1f} mm), "
+             f"spread (SD) up to {t.sd_mm.max():.1f} mm. Fit: reading = {k:.3f} x tape {b:+.1f} mm.")
+    fig, ax = plt.subplots(figsize=(4.5, 3.5))
+    ax.errorbar(t.tape_mm, t.mean_mm, yerr=t.sd_mm, fmt="o", color="#1F5FBF", capsize=3, label="ultrasonic (mean, SD)")
+    x = np.array([t.tape_mm.min(), t.tape_mm.max()]); ax.plot(x, x, "k--", lw=0.8, label="ideal")
+    if not np.isnan(k):
+        ax.plot(x, k * x + b, color="#A9772F", lw=1, label=f"fit {k:.3f}x {b:+.1f}")
+    ax.set_xlabel("tape distance (mm)"); ax.set_ylabel("ultrasonic reading (mm)"); ax.legend(fontsize=8, frameon=False)
+    save(fig, out, "ultra.png")
+    return t.round(2).to_string(index=False)
+
+
+def part_light(data, out, S):
+    d, lab = raw(data, "CAL_light"), labels(data, "CAL_light")
+    lab = lab[lab.word == "hold"]
+    if d is None or lab.empty:
+        return "CAL_light missing"
+    rows = []
+    for _, r in lab.iterrows():
+        m = re.match(r"lux\s+([\d.]+)", r.note); closed = r.note.startswith("closed")
+        if not (m or closed):
+            continue
+        w = window(d, r.board_time_ms)
+        rows.append(dict(condition="closed" if closed else "open", lux=float(m.group(1)) if m else np.nan,
+                         counts=w.light.mean(), sd=w.light.std(), n=w.light_seq.nunique()))
+    t = pd.DataFrame(rows)
+    if t.empty:
+        return "CAL_light: no lux lines"
+    t.to_csv(out / "light.csv", index=False)
+    o = t[t.condition == "open"].dropna(subset=["lux"]); o = o[o.lux > 0]
+    fit = ""
+    if len(o) > 1:
+        k, b = np.polyfit(np.log10(o.lux), o.counts, 1)
+        r2 = np.corrcoef(np.log10(o.lux), o.counts)[0, 1] ** 2
+        fit = f" Counts rise by {k:.0f} per tenfold increase in light (R^2 {r2:.3f}, approximate because the phone meter is not a calibrated instrument)."
+    cl = t[t.condition == "closed"]
+    S.append(f"**Light sensor.** {len(o)} open-box levels from {o.lux.min():g} to {o.lux.max():g} lux read {o.counts.min():.0f} to {o.counts.max():.0f} counts."
+             + fit + (f" Closed box: {cl.counts.mean():.0f} counts (SD {cl.sd.mean():.1f})." if len(cl) else ""))
+    fig, ax = plt.subplots(figsize=(4.5, 3.5))
+    ax.semilogx(o.lux, o.counts, "o", color="#1F5FBF", label="lid off")
+    if len(cl):
+        ax.axhline(cl.counts.mean(), color="#A9772F", ls="--", lw=1, label="lid on")
+    ax.set_xlabel("phone light meter (lux)"); ax.set_ylabel("light sensor (counts)"); ax.legend(fontsize=8, frameon=False)
+    save(fig, out, "light.png")
+    return t.round(1).to_string(index=False)
+
+
+def part_env(data, out, S):
+    rows = []
+    for p in sorted(data.glob("*_events.csv")):
+        name = p.stem.replace("_events", "")
+        if not re.match(r"(CAL|REP|SENS|BA|REL)_", name):
+            continue
+        lab, e = labels(data, name), env(data, name)
+        if e is None:
+            continue
+        e = e[e.env_seq > 0]
+        for _, r in lab[(lab.word == "hold") & lab.note.str.startswith("ref")].iterrows():
+            nums = re.findall(r"-?\d+(?:\.\d+)?", r.note)
+            if len(nums) < 2:
+                continue
+            w = e[(e.time_ms >= r.board_time_ms - 30000) & (e.time_ms <= r.board_time_ms + 30000)]
+            if len(w):
+                rows.append(dict(recording=name, board_ms=r.board_time_ms, ref_T=float(nums[0]), ref_RH=float(nums[1]),
+                                 bme_T=w.temp_C.mean(), bme_RH=w.rh_pct.mean()))
+    t = pd.DataFrame(rows)
+    if t.empty:
+        return "no 'hold ref' lines yet"
+    t["dT"] = t.bme_T - t.ref_T; t["dRH"] = t.bme_RH - t.ref_RH
+    t.to_csv(out / "env.csv", index=False)
+    S.append(f"**BME680 against the reference ({len(t)} readings).** Temperature: BME680 minus reference {t.dT.mean():+.2f} C "
+             f"(range {t.dT.min():+.2f} to {t.dT.max():+.2f}). Humidity: {t.dRH.mean():+.1f} points (range {t.dRH.min():+.1f} to {t.dRH.max():+.1f}). "
+             "The reference is rated about +/-1 C and +/-2 to 3% RH, so differences inside that are not resolved. "
+             "A steady positive temperature offset is the board's self-heating.")
+    fig, ax = plt.subplots(1, 2, figsize=(7, 3))
+    ax[0].plot(t.ref_T, t.bme_T, "o", color="#1F5FBF"); lo, hi = min(t.ref_T.min(), t.bme_T.min()) - 1, max(t.ref_T.max(), t.bme_T.max()) + 1
+    ax[0].plot([lo, hi], [lo, hi], "k--", lw=0.8); ax[0].set_xlabel("reference (C)"); ax[0].set_ylabel("BME680 (C)")
+    ax[1].plot(t.ref_RH, t.bme_RH, "o", color="#A9772F"); lo, hi = min(t.ref_RH.min(), t.bme_RH.min()) - 2, max(t.ref_RH.max(), t.bme_RH.max()) + 2
+    ax[1].plot([lo, hi], [lo, hi], "k--", lw=0.8); ax[1].set_xlabel("reference (% RH)"); ax[1].set_ylabel("BME680 (% RH)")
+    save(fig, out, "env.png")
+    return t.round(2).to_string(index=False)
+
+
+def part_rep(data, out, S):
+    res = []
+    f = events(data, "REP_1")
+    if f is not None and len(f):
+        f.to_csv(out / "rep1_events.csv", index=False)
+        L = f[f.label.isin(["drop20", "tipside", "open"])]
+        rows = []
+        for lab, col in (("drop20", "freefall_s"), ("drop20", "peak_g"), ("tipside", "tilt_max_deg"), ("open", "light_rise")):
+            v = L[L.label == lab][col]
+            if len(v):
+                rows.append(dict(event=lab, feature=col, n=len(v), mean=v.mean(), sd=v.std(), cv_pct=100 * v.std() / abs(v.mean()) if v.mean() else np.nan,
+                                 min=v.min(), max=v.max()))
+        d20 = L[L.label == "drop20"].freefall_s
+        if len(d20):
+            h = 100 * G * d20 ** 2 / 2
+            rows.append(dict(event="drop20", feature="height_cm (g t^2/2)", n=len(h), mean=h.mean(), sd=h.std(), cv_pct=100 * h.std() / h.mean(), min=h.min(), max=h.max()))
+        t = pd.DataFrame(rows); t.to_csv(out / "rep1_spread.csv", index=False); res.append(t.round(3).to_string(index=False))
+        acc = {c: (L[c] == L.label.map(F.CLASS8)).mean() for c in ("rules", "model") if (L[c] != "").all()}
+        S.append(f"**Repeatability (REP_1, one operator).** " + " | ".join(
+            f"{r.event} {r.feature}: {r.mean:.3g} +/- {r.sd:.2g} (CV {r.cv_pct:.0f}%, n {r.n})" for r in t.itertuples())
+                 + ". Correct class: " + ", ".join(f"{k} {100 * v:.0f}%" for k, v in acc.items()) + f" of {len(L)} events.")
+    f = events(data, "REP_demo")
+    if f is not None and len(f):
+        f.to_csv(out / "repdemo_events.csv", index=False)
+        L = f[f.label.ne("") & f.label.ne("DISCARD")].copy(); L["truth"] = L.label.map(F.CLASS8)
+        steps = ["carry", "tilt", "slam", "peek", "open", "drop20", "tipside"]
+        rows = []
+        for s in steps:
+            g = L[L.label == s]
+            if len(g):
+                rows.append(dict(step=s, truth=g.truth.iloc[0], n=len(g), rules_ok=int((g.rules == g.truth).sum()),
+                                 model_ok=int((g.model == g.truth).sum()) if MODEL is not None else np.nan))
+        t = pd.DataFrame(rows); t.to_csv(out / "repdemo_steps.csv", index=False); res.append(t.to_string(index=False))
+        S.append(f"**Demo run repeated ({int(t.n.sum())} steps).** Hand rules right on {int(t.rules_ok.sum())}"
+                 + (f", {KIND} model on {int(t.model_ok.sum())}" if MODEL is not None else "") + ". Per step in repdemo_steps.csv.")
+    return "\n\n".join(res) if res else "REP_ recordings missing"
+
+
+def alerts_table(f, by="label"):
+    g = f[f.label.ne("DISCARD")].copy()
+    g["what"] = (g.label + " " + g.note).str.strip().replace("", "(no label)")
+    rows = []
+    for w, x in g.groupby("what"):
+        rows.append(dict(stimulus=w, events=len(x), rules_alerts=int((x.rules != "NORMAL").sum()),
+                         model_alerts=int((x.model != "NORMAL").sum()) if MODEL is not None else np.nan,
+                         rules_calls=", ".join(f"{k} {v}" for k, v in x.rules.value_counts().items())))
+    return pd.DataFrame(rows)
+
+
+def part_sens(data, out, S):
+    res = []
+    f = events(data, "SENS_1")
+    if f is not None and len(f):
+        t = alerts_table(f); t.to_csv(out / "sens1.csv", index=False); res.append(t.to_string(index=False))
+        S.append("**Sensitivity, lid closed (SENS_1).** " + " | ".join(f"{r.stimulus}: {r.events} events, {r.rules_alerts} rule alerts" for r in t.itertuples()) + ".")
+    f = events(data, "SENS_surface")
+    if f is not None and len(f):
+        L = f[f.label.isin(["setdown", "drop20"])].copy(); L["surface"] = L.note.str.split().str[0]
+        L["height_cm"] = 100 * G * L.freefall_s ** 2 / 2
+        t = L.groupby(["surface", "label"]).agg(n=("label", "size"), peak_g=("peak_g", "mean"), freefall_s=("freefall_s", "mean"),
+                                                height_cm=("height_cm", "mean"), rules_alerts=("rules", lambda s: int((s != "NORMAL").sum()))).reset_index()
+        t.to_csv(out / "sens_surface.csv", index=False); res.append(t.round(3).to_string(index=False))
+        S.append("**Surfaces (SENS_surface).** " + " | ".join(f"{r.label} on {r.surface}: peak {r.peak_g:.1f} g, height {r.height_cm:.0f} cm, {r.rules_alerts} of {r.n} flagged"
+                                                          for r in t.itertuples()) + ".")
+    e, lab = env(data, "SENS_env"), labels(data, "SENS_env")
+    if e is not None and len(lab):
+        rows = []
+        e = e[e.env_seq > 0]
+        for _, r in lab[lab.word == "hold"].iterrows():
+            base = e[(e.time_ms < r.board_time_ms - 40000) & (e.time_ms > r.board_time_ms - 70000)]
+            peak = e[(e.time_ms >= r.board_time_ms - 40000) & (e.time_ms <= r.board_time_ms + 10000)]
+            if len(base) and len(peak):
+                rows.append(dict(stimulus=r.note, dT_C=peak.temp_C.max() - base.temp_C.mean(), dRH=peak.rh_pct.max() - base.rh_pct.mean(),
+                                 gas_drop_pct=100 * (1 - peak.gas_ohm.min() / base.gas_ohm.mean())))
+        t = pd.DataFrame(rows)
+        if len(t):
+            t.to_csv(out / "sens_env.csv", index=False); res.append(t.round(2).to_string(index=False))
+            S.append("**Environment stimuli (SENS_env).** " + " | ".join(f"{r.stimulus}: {r.dT_C:+.1f} C, {r.dRH:+.1f} RH points, gas resistance down {r.gas_drop_pct:.0f}%" for r in t.itertuples()) + ".")
+    return "\n\n".join(res) if res else "SENS_ recordings missing"
+
+
+def part_rel(data, out, S):
+    res = []
+    d = raw(data, "REL_still")
+    if d is not None:
+        f = events(data, "REL_still")
+        hours = (d.time_ms.iloc[-1] - d.time_ms.iloc[0]) / 3.6e6
+        n_ev = 0 if f is None else len(f)
+        ra = 0 if not n_ev else int((f.rules != "NORMAL").sum()); ma = 0 if not n_ev or MODEL is None else int((f.model != "NORMAL").sum())
+        res.append(f"REL_still: {hours:.2f} h, {n_ev} events detected, {ra} rule alerts, {ma} model alerts")
+        S.append(f"**Reliability, untouched box (REL_still).** {hours * 60:.0f} min: {n_ev} events detected, {ra / hours:.1f} rule alerts per hour"
+                 + (f", {ma / hours:.1f} model alerts per hour." if MODEL is not None else "."))
+    f = events(data, "REL_walk")
+    if f is not None:
+        t = alerts_table(f) if len(f) else pd.DataFrame()
+        calls = f.rules.value_counts().to_dict() if len(f) else {}
+        res.append(f"REL_walk: {len(f)} events, rules calls {calls}")
+        S.append(f"**Walk in a backpack (REL_walk).** {len(f)} events detected, rule calls: " + ", ".join(f"{k} {v}" for k, v in calls.items()) + ".")
+    rows = []
+    for p in sorted(data.glob("REL_usb*.csv")):
+        if p.stem.endswith(("_events", "_env", "_features")):
+            continue
+        d = F.load(p); dt = d.dt_us.iloc[1:]
+        first = d[d.t < 2.0]
+        rows.append(dict(recording=p.stem, seconds=round(d.t.iloc[-1], 1), rate_hz=round(1e6 / dt.mean(), 2), late=int((dt > 15000).sum()),
+                         rest_g=round(first.amag.mean(), 3), rest_light=round(first.light.mean(), 1)))
+    if rows:
+        t = pd.DataFrame(rows); t.to_csv(out / "rel_usb.csv", index=False); res.append(t.to_string(index=False))
+        S.append(f"**Start-up after a USB replug ({len(t)} times).** Rate {t.rate_hz.min()} to {t.rate_hz.max()} Hz, {t.late.sum()} late rows, "
+                 f"rest level {t.rest_g.min()} to {t.rest_g.max()} g in the first 2 s.")
+    return "\n\n".join(res) if res else "REL_ recordings missing"
+
+
+def part_ba(data, out, S):
+    res = []
+    rows = []
+    for p in sorted(data.glob("BA_light_*.csv")):
+        if p.stem.endswith(("_events", "_env", "_features")):
+            continue
+        f = events(data, p.stem)
+        if f is None or f.empty:
+            continue
+        L = f[f.label.isin(["peek", "open"])].copy()
+        cal = L[L.note.str.startswith("cal")]; test = L[~L.note.str.startswith("cal")]
+        pk, op = cal[cal.label == "peek"].light_rise, cal[cal.label == "open"].light_rise
+        if test.empty:
+            continue
+        line_new = float(np.sqrt(max(pk.iloc[0], 1) * max(op.iloc[0], 1))) if len(pk) and len(op) else np.nan
+        truth = test.label.str.upper()
+        old = np.where(test.light_rise > 300, "OPEN", "PEEK")
+        new = np.where(test.light_rise > line_new, "OPEN", "PEEK") if not np.isnan(line_new) else old
+        rows.append(dict(room=p.stem.replace("BA_light_", ""), n=len(test), peek_rise=f"{test[test.label == 'peek'].light_rise.min():.0f}-{test[test.label == 'peek'].light_rise.max():.0f}",
+                         open_rise=f"{test[test.label == 'open'].light_rise.min():.0f}-{test[test.label == 'open'].light_rise.max():.0f}",
+                         line_old=300, line_new=round(line_new), old_ok=int((old == truth).sum()), new_ok=int((new == truth).sum())))
+    if rows:
+        t = pd.DataFrame(rows); t.to_csv(out / "ba_light.csv", index=False); res.append(t.to_string(index=False))
+        S.append(f"**Room-light calibration (before and after).** Peek or open called right with the fixed 300-count line: {t.old_ok.sum()} of {t.n.sum()}. "
+                 f"With each room's own line (geometric mean of one reference peek and one reference opening): {t.new_ok.sum()} of {t.n.sum()}.")
+    rows = []
+    for name in ("BA_latch_off", "BA_latch_on"):
+        f = events(data, name)
+        if f is None or f.empty:
+            continue
+        D = f[f.label == "drop20"]
+        rows.append(dict(latch=name.split("_")[-1], drops=len(D), light_rise_over_25=int((D.light_rise >= 25).sum()),
+                         light_rise_over_300=int((D.light_rise > 300).sum()), max_rise=round(D.light_rise.max(), 0)))
+    if rows:
+        t = pd.DataFrame(rows); t.to_csv(out / "ba_latch.csv", index=False); res.append(t.to_string(index=False))
+        S.append("**Lid latch (before and after).** " + " | ".join(f"latch {r.latch}: {r.light_rise_over_25} of {r.drops} drops let light in (rise of 25 counts or more), "
+                                                                  f"{r.light_rise_over_300} reached the OPEN level" for r in t.itertuples()) + ".")
+    return "\n\n".join(res) if res else "BA_ recordings missing"
+
+
+def main():
+    global MODEL, KIND
+    ap = argparse.ArgumentParser(description="Calibration and test analysis for the Monday session")
+    ap.add_argument("--data", default="data"); ap.add_argument("--out", default="data/results/monday")
+    ap.add_argument("--parts", nargs="+", default=["timing", "faces", "ultra", "light", "env", "rep", "sens", "rel", "ba"])
+    a = ap.parse_args()
+    data, out = Path(a.data), Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    MODEL, KIND = model()
+    S = ["# Monday session results\n", "Every number below comes from tools/analyze_monday.py. Tables are in this folder.\n"]
+    for p in a.parts:
+        print(f"\n=== {p} ===")
+        try:
+            print(globals()[f"part_{p}"](data, out, S))
+        except Exception as ex:
+            print(f"  {p} failed: {type(ex).__name__}: {ex}")
+            S.append(f"**{p}: failed** ({type(ex).__name__}: {ex})")
+    (out / "summary.md").write_text("\n\n".join(S) + "\n")
+    print(f"\nSummary: {out / 'summary.md'}")
+
+
+if __name__ == "__main__":
+    main()
