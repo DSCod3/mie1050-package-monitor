@@ -369,6 +369,11 @@ def part_rel(data, out, S):
     if d is not None:
         f = events(data, "REL_still")
         hours = (d.time_ms.iloc[-1] - d.time_ms.iloc[0]) / 3.6e6
+        if f is not None and len(f):     # lid lifts to read the thermometer and the move to the cold spot are not false alerts
+            lab = labels(data, "REL_still"); marks = lab[(lab.word == "x") | ((lab.word == "hold") & lab.note.str.startswith("ref"))].board_time_ms.values
+            near = np.array([((marks >= e) & (marks <= e + 60000)).any() for e in f.board_end_ms.values]) if len(marks) else np.zeros(len(f), bool)
+            res.append(f"REL_still: {int(near.sum())} events within 60 s before a ref reading or x were left out (lid lifts, the move)")
+            f = f[~near]
         n_ev = 0 if f is None else len(f)
         ra = 0 if not n_ev else int((f.rules != "NORMAL").sum()); ma = 0 if not n_ev or MODEL is None else int((f.model != "NORMAL").sum())
         res.append(f"REL_still: {hours:.2f} h, {n_ev} events detected, {ra} rule alerts, {ma} model alerts")
