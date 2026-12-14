@@ -95,7 +95,7 @@ def events(data, name):
     f = F.features(d, ev, g0s, l0s)
     if f.empty:
         return f
-    f, _ = F.attach_labels(f, data / f"{name}_events.csv")
+    f, _ = F.attach_labels_robust(f, data / f"{name}_events.csv")
     lab = labels(data, name)
     # keep the note of the label each event took (the word is in f.label)
     f["note"] = ""
