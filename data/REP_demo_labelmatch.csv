@@ -1,0 +1,54 @@
+line,board_time_ms,typed_raw,typed,fix,events,decision
+1,4128521,carry,carry,,1,event 1
+2,4154181,tilt,tilt,,2,event 2
+3,4170441,`slam,`slam,,,"not a known label, ignored"
+4,4178221,slam,slam,,3,event 3
+5,4195751,peek,peek,,4,event 4
+6,4215662,open,open,,5,event 5
+7,4245441,x,x,,"6,7,8",x: 3 event(s) discarded
+8,4260291,drop20,drop20,,"9,10,11","event 10 (moved from event 11, which cannot be a drop20)"
+9,4283441,tipside,x,"REP_demo_fixes.csv: round 1 tipside was typed after the box was set back upright (Dhruv, Dec 14); the tip and the stand-up are discarded",12,x: 1 event(s) discarded
+10,4456111,carry,carry,,"13,14,15,16,17,18,19,20,21",event 21
+11,4476221,tilt,tilt,,22,event 22
+12,4488862,slam,slam,,23,event 23
+13,4503781,peek,peek,,24,event 24
+14,4520341,open,open,,25,event 25
+15,4534481,drop20,drop20,,"26,27",event 27
+16,4551021,x,x,,28,x: 1 event(s) discarded
+17,4562881,tipside,tipside,,29,event 29
+18,4571262,x,x,,,x: 0 event(s) discarded
+19,4592571,carry,carry,,30,event 30
+20,4608141,tilt,tilt,,31,event 31
+21,4620711,slam,slam,,32,event 32
+22,4634081,peek,peek,,33,event 33
+23,4647841,open,open,,34,event 34
+24,4659321,drop20,drop20,,"35,36",event 36 [lid lifted: light +772 during a drop20]
+25,4677481,x,x,,37,x: 1 event(s) discarded
+26,4689441,x,x,,"38,39",x: 2 event(s) discarded
+27,4698162,tipside,tipside,,40,event 40
+28,4726251,x,x,,41,x: 1 event(s) discarded
+29,4743771,carry,carry,,"42,43",event 43
+30,4759462,tilt,tilt,,"44,45",event 45
+31,4768741,slam,slam,,46,event 46
+32,4781651,peek,peek,,47,event 47
+33,4798051,open,open,,48,event 48
+34,4811581,drop20,drop20,,"49,50",event 50
+35,4827462,tipside,tipside,,51,event 51
+36,4831631,x,x,,,x: 0 event(s) discarded
+37,4851371,carry,carry,,"52,53",event 52
+38,4872921,tilt,tilt,,54,event 54
+39,4883381,slam,slam,,"55,56",event 56
+40,4898121,peek,peek,,"57,58",event 57
+41,4916362,open,open,,"59,60","event 59 (moved from event 60, which cannot be a open)"
+42,4931881,drop20,drop20,,"61,62",event 62
+43,4946971,tipside,tipside,,63,"no event in its window, not used"
+44,4953181,x,x,,64,x: 1 event(s) discarded
+45,4959111,x,x,,65,x: 1 event(s) discarded
+46,4978701,carry,carry,,66,event 66
+47,4998351,tilt,tilt,,67,event 67
+48,5014321,slam,slam,,"68,69,70",event 69
+49,5029591,]peek,]peek,,,"not a known label, ignored"
+50,5031501,peek,peek,,71,event 71
+51,5053511,open,open,,72,event 72
+52,5072651,drop20,drop20,,"73,74,75",event 75
+53,5090051,tipside,tipside,,76,event 76

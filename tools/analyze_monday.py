@@ -235,15 +235,30 @@ def part_light(data, out, S):
         r2 = np.corrcoef(np.log10(o.lux), o.counts)[0, 1] ** 2
         fit = f" Counts rise by {k:.0f} per tenfold increase in light (R^2 {r2:.3f}, approximate because the phone meter is not a calibrated instrument)."
     cl = t[t.condition == "closed"]
+    # lid-closed recordings: SENS_1 (lit room, room lights switched, flashlight on the lid) and REL_still (2 h untouched)
+    crow = []
+    for name, what in (("SENS_1", "lit room, lights switched and flashlight on the lid"), ("REL_still", "2 h untouched")):
+        c = raw(data, name)
+        if c is not None:
+            crow.append(dict(recording=name, conditions=what, minutes=round(len(c) / 6000, 1), min=int(c.light.min()),
+                             median=float(c.light.median()), max=int(c.light.max())))
+    ct = pd.DataFrame(crow)
+    if len(ct):
+        ct.to_csv(out / "light_closed.csv", index=False)
+    closed_txt = (f" Closed box: {cl.counts.mean():.0f} counts (SD {cl.sd.mean():.1f})." if len(cl) else "")
+    if len(ct):
+        closed_txt += " Lid closed: " + " | ".join(f"{r.recording} ({r.conditions}, {r.minutes:g} min): {r.min} to {r.max} counts" for r in ct.itertuples()) + "."
     S.append(f"**Light sensor.** {len(o)} open-box levels from {o.lux.min():g} to {o.lux.max():g} lux read {o.counts.min():.0f} to {o.counts.max():.0f} counts."
-             + fit + (f" Closed box: {cl.counts.mean():.0f} counts (SD {cl.sd.mean():.1f})." if len(cl) else ""))
+             + fit + closed_txt)
     fig, ax = plt.subplots(figsize=(4.5, 3.5))
     ax.semilogx(o.lux, o.counts, "o", color="#1F5FBF", label="lid off")
     if len(cl):
         ax.axhline(cl.counts.mean(), color="#A9772F", ls="--", lw=1, label="lid on")
+    elif len(ct):
+        ax.axhline(ct["max"].max(), color="#A9772F", ls="--", lw=1, label=f"lid on (max {ct['max'].max()} counts)")
     ax.set_xlabel("phone light meter (lux)"); ax.set_ylabel("light sensor (counts)"); ax.legend(fontsize=8, frameon=False)
     save(fig, out, "light.png")
-    return t.round(1).to_string(index=False)
+    return t.round(1).to_string(index=False) + ("\n\n" + ct.to_string(index=False) if len(ct) else "")
 
 
 def part_env(data, out, S):
@@ -260,24 +275,48 @@ def part_env(data, out, S):
             nums = re.findall(r"-?\d+(?:\.\d+)?", r.note)
             if len(nums) < 2:
                 continue
-            w = e[(e.time_ms >= r.board_time_ms - 30000) & (e.time_ms <= r.board_time_ms + 30000)]
+            # the reading is typed after looking at the thermometer, and the board is often moved right after it,
+            # so the board is averaged over the 45 s BEFORE the label only
+            w = e[(e.time_ms >= r.board_time_ms - 45000) & (e.time_ms <= r.board_time_ms)]
             if len(w):
+                s5 = e[(e.time_ms >= r.board_time_ms - 180000) & (e.time_ms <= r.board_time_ms)]   # 3 min before the reading
+                slope = np.polyfit(s5.time_ms / 60000, s5.temp_C, 1)[0] if len(s5) > 10 else np.nan
                 rows.append(dict(recording=name, board_ms=r.board_time_ms, ref_T=float(nums[0]), ref_RH=float(nums[1]),
-                                 bme_T=w.temp_C.mean(), bme_RH=w.rh_pct.mean()))
+                                 bme_T=w.temp_C.mean(), bme_RH=w.rh_pct.mean(), bme_slope_C_per_min=slope))
     t = pd.DataFrame(rows)
     if t.empty:
         return "no 'hold ref' lines yet"
     t["dT"] = t.bme_T - t.ref_T; t["dRH"] = t.bme_RH - t.ref_RH
+    t["condition"] = np.where(t.ref_T >= 15, "indoor", "outdoor")
+    t["settled"] = t.bme_slope_C_per_min.abs() < 0.1       # board temperature changing by less than 0.1 C per minute
+    # the same air warmed to the BME680's temperature: same vapour pressure, so RH scales by the saturation pressures (Magnus)
+    psat = lambda T: 6.112 * np.exp(17.62 * T / (243.12 + T))
+    t["RH_ref_at_bme_T"] = t.ref_RH * psat(t.ref_T) / psat(t.bme_T)
+    t["dRH_selfheat"] = t.bme_RH - t.RH_ref_at_bme_T
     t.to_csv(out / "env.csv", index=False)
-    S.append(f"**BME680 against the reference ({len(t)} readings).** Temperature: BME680 minus reference {t.dT.mean():+.2f} C "
+    per = t.groupby("condition").agg(n=("dT", "size"), dT=("dT", "mean"), dT_sd=("dT", "std"), dRH=("dRH", "mean")).reset_index()
+    k, b = np.polyfit(t.ref_T, t.bme_T, 1) if t.ref_T.nunique() > 1 else (np.nan, np.nan)
+    resid = t.bme_T - (t.ref_T + t.dT.mean())
+    S.append(f"**BME680 against the reference ({len(t)} readings, reference {t.ref_T.min():g} to {t.ref_T.max():g} C).** Temperature: BME680 minus reference {t.dT.mean():+.2f} C "
              f"(range {t.dT.min():+.2f} to {t.dT.max():+.2f}). Humidity: {t.dRH.mean():+.1f} points (range {t.dRH.min():+.1f} to {t.dRH.max():+.1f}). "
+             + " | ".join(f"{r.condition} ({r.n}): {r.dT:+.2f} C, {r.dRH:+.1f} RH points" for r in per.itertuples()) + ". "
+             + (f"Fit: BME680 = {k:.3f} x reference {b:+.2f} C. " if not np.isnan(k) else "")
+             + f"After subtracting the mean offset the readings scatter by {resid.std():.2f} C (SD). "
+             + f"{int((~t.settled).sum())} of {len(t)} readings were taken while the board was still changing by 0.1 C per minute or more. "
+             + f"If the reference air is warmed to the BME680's own temperature (same water content, Magnus formula), the humidity difference becomes "
+               f"{t.dRH_selfheat.mean():+.1f} points (range {t.dRH_selfheat.min():+.1f} to {t.dRH_selfheat.max():+.1f}). "
              "The reference is rated about +/-1 C and +/-2 to 3% RH, so differences inside that are not resolved. "
-             "A steady positive temperature offset is the board's self-heating.")
+             "A steady positive temperature offset is the board's self-heating, and the warmer air at the sensor also reads drier.")
     fig, ax = plt.subplots(1, 2, figsize=(7, 3))
     ax[0].plot(t.ref_T, t.bme_T, "o", color="#1F5FBF"); lo, hi = min(t.ref_T.min(), t.bme_T.min()) - 1, max(t.ref_T.max(), t.bme_T.max()) + 1
-    ax[0].plot([lo, hi], [lo, hi], "k--", lw=0.8); ax[0].set_xlabel("reference (C)"); ax[0].set_ylabel("BME680 (C)")
-    ax[1].plot(t.ref_RH, t.bme_RH, "o", color="#A9772F"); lo, hi = min(t.ref_RH.min(), t.bme_RH.min()) - 2, max(t.ref_RH.max(), t.bme_RH.max()) + 2
-    ax[1].plot([lo, hi], [lo, hi], "k--", lw=0.8); ax[1].set_xlabel("reference (% RH)"); ax[1].set_ylabel("BME680 (% RH)")
+    ax[0].plot([lo, hi], [lo, hi], "k--", lw=0.8, label="ideal")
+    if not np.isnan(k):
+        ax[0].plot([lo, hi], [k * lo + b, k * hi + b], color="#1F5FBF", lw=1, label=f"fit {k:.3f}x {b:+.2f}")
+    ax[0].set_xlabel("reference (C)"); ax[0].set_ylabel("BME680 (C)"); ax[0].legend(fontsize=8, frameon=False)
+    ax[1].plot(t.ref_RH, t.bme_RH, "o", color="#A9772F", label="against reference")
+    ax[1].plot(t.RH_ref_at_bme_T, t.bme_RH, "s", mfc="none", color="#A9772F", label="reference warmed to BME680 T")
+    lo, hi = min(t.ref_RH.min(), t.bme_RH.min(), t.RH_ref_at_bme_T.min()) - 2, max(t.ref_RH.max(), t.bme_RH.max()) + 2
+    ax[1].plot([lo, hi], [lo, hi], "k--", lw=0.8); ax[1].set_xlabel("reference (% RH)"); ax[1].set_ylabel("BME680 (% RH)"); ax[1].legend(fontsize=8, frameon=False)
     save(fig, out, "env.png")
     return t.round(2).to_string(index=False)
 
@@ -384,8 +423,17 @@ def part_rel(data, out, S):
         n_ev = 0 if f is None else len(f)
         ra = 0 if not n_ev else int((f.rules != "NORMAL").sum()); ma = 0 if not n_ev or MODEL is None else int((f.model != "NORMAL").sum())
         res.append(f"REL_still: {hours:.2f} h, {n_ev} events detected, {ra} rule alerts, {ma} model alerts")
+        dt = d.dt_us.iloc[1:]
+        res.append(f"REL_still: light {int(d.light.min())} to {int(d.light.max())} counts, |a| {d.amag.mean():.3f} g (SD {1000 * d.amag.std():.1f} mg), "
+                   f"rate {1e6 / dt.mean():.2f} Hz, {int((dt > 15000).sum())} late rows")
+        es = env(data, "REL_still")
+        if es is not None and len(es[es.env_seq > 0]):
+            es = es[es.env_seq > 0]
+            res.append(f"REL_still: BME680 {es.temp_C.min():.1f} to {es.temp_C.max():.1f} C, {es.rh_pct.min():.1f} to {es.rh_pct.max():.1f} % RH")
         S.append(f"**Reliability, untouched box (REL_still).** {hours * 60:.0f} min: {n_ev} events detected, {ra / hours:.1f} rule alerts per hour"
-                 + (f", {ma / hours:.1f} model alerts per hour." if MODEL is not None else "."))
+                 + (f", {ma / hours:.1f} model alerts per hour" if MODEL is not None else "")
+                 + f". Sample rate {1e6 / dt.mean():.2f} Hz with {int((dt > 15000).sum())} late rows in {len(d)} samples. "
+                 f"Resting acceleration {d.amag.mean():.3f} g with {1000 * d.amag.std():.1f} mg noise (SD). Light {int(d.light.min())} to {int(d.light.max())} counts with the lid closed.")
     f = events(data, "REL_walk")
     if f is not None:
         t = alerts_table(f) if len(f) else pd.DataFrame()
@@ -463,8 +511,10 @@ def main():
         except Exception as ex:
             print(f"  {p} failed: {type(ex).__name__}: {ex}")
             S.append(f"**{p}: failed** ({type(ex).__name__}: {ex})")
-    (out / "summary.md").write_text("\n\n".join(S) + "\n")
-    print(f"\nSummary: {out / 'summary.md'}")
+    full = set(a.parts) == set(ap.get_default("parts"))
+    name = "summary.md" if full else "summary_" + "_".join(a.parts) + ".md"   # a partial run never overwrites the full summary
+    (out / name).write_text("\n\n".join(S) + "\n")
+    print(f"\nSummary: {out / name}")
 
 
 if __name__ == "__main__":

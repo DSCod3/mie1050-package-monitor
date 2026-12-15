@@ -1,0 +1,4 @@
+recording,seconds,rate_hz,late,rest_g,rest_light
+REL_usb1,30.0,100.0,0,1.019,1054.3
+REL_usb2,30.0,100.0,0,1.02,1053.2
+REL_usb3,30.0,100.0,0,1.021,1053.4
