@@ -29,3 +29,5 @@ REL_usb1,REL_usb1.csv,2999,0,0,30.4,Dhruv,home,blue box large,none,0,0,,2026-12-
 REL_usb2,REL_usb2.csv,2996,0,0,30.2,Dhruv,home,blue box large,none,0,0,,2026-12-14 22:48:15
 REL_usb3,REL_usb3.csv,2999,0,0,30.2,Dhruv,home,blue box large,none,0,0,,2026-12-14 22:49:08
 REL_still,REL_still.csv,719996,0,0,7200.2,Dhruv,home,blue box large,none,0,0,,2026-12-14 22:55:04
+BA_light_room1,BA_light_room1.csv,27145,1,0,271.7,Dhruv,grad lounge,blue box large,none,0,14,,2026-12-15 08:43:10
+SENS_env,SENS_env.csv,45016,0,0,450.4,Dhruv,grad lounge,blue box large,none,0,3,,2026-12-15 08:54:39
