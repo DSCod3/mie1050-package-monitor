@@ -12,3 +12,20 @@ S1_camilo_blue_part2,S1_camilo_blue_part2.csv,69718,0,0,697.4,Camilo,"bedroom, l
 S2_camilo_blue,S2_camilo_blue.csv,148937,0,0,1489.6,Camilo,"Gerstein Library (U of T), indoor lights, evening","blue PLA box, LED taped",laptop sleeve,0,102,"elastic band on lid, band steps labelled band, one-base protocol; room and mat typed as placeholders at capture time, set by hand Dec 6",2026-12-06 17:27:19
 S3_camilo_fine,S3_camilo_fine.csv,221952,0,0,2219.8,Camilo,grad lounge,large box with demo payload,floor,0,89,"eight-class sheet, seed 9, demo payload in the bay, no elastic band",2026-12-08 16:37:07
 S4_dhruv_fine,S4_dhruv_fine.csv,148172,0,0,1481.9,Dhruv,grad lounge,large box with demo payload,floor,0,91,"eight-class sheet, seed 9, demo payload in the bay, no elastic band",2026-12-08 17:18:07
+CAL_faces,CAL_faces.csv,12139,1,0,121.6,Camilo,Myhal,blue box large,"Myhal table, lamninate",0,6,,2026-12-14 11:59:45
+REP_1,REP_1.csv,14031,0,0,140.6,Camilo,Myhal,blue box large,"Myhal table, laminate",0,12,,2026-12-14 12:02:37
+REP_1,REP_1.csv,14312,0,0,143.3,Camilo,Myhal,blue box large,"Myhal table, laminate",0,11,,2026-12-14 12:08:17
+REP_1,REP_1.csv,9255,0,0,92.8,Camilo,Myhal,blue box large,"Myhal table, laminate",0,0,,2026-12-14 12:11:06
+REP_1,REP_1.csv,9591,0,0,96.2,Camilo,Myhal,blue box large,"Myhal table, laminate",0,0,,2026-12-14 12:13:03
+REP_1,REP_1.csv,22865,0,0,228.9,Camilo,Myhal,blue box large,"Myhal table, laminate",0,15,,2026-12-14 12:16:19
+CAL_ultra,CAL_ultra.csv,57920,0,0,579.5,Camilo,Myhal,blue box large,none,0,4,,2026-12-14 12:23:51
+CAL_ultra,CAL_ultra.csv,32481,0,0,325.1,Camilo,Myhal,blue box large,none,0,10,,2026-12-14 12:33:51
+CAL_light,CAL_light.csv,30292,0,0,303.2,Camilo,Myhal,blue box large,none,0,13,,2026-12-14 12:53:34
+REP_1,REP_1.csv,77700,0,0,777.2,Camilo,Myhal,blue box large,Myhal floor mat,0,33,,2026-12-14 13:05:33
+REP_demo,REP_demo.csv,101853,0,0,1018.8,Camilo,Myhal,blue box large,"Myhal table, laminate",0,53,,2026-12-14 13:22:56
+SENS_1,SENS_1.csv,37410,0,0,374.3,Camilo,Myhal,blue box large,"Myhal table, laminate",0,22,,2026-12-14 13:43:30
+CAL_env,CAL_env.csv,401595,0,0,4016.2,Dhruv,home,blue box large,none,0,7,,2026-12-14 21:37:44
+REL_usb1,REL_usb1.csv,2999,0,0,30.4,Dhruv,home,blue box large,none,0,0,,2026-12-14 22:47:18
+REL_usb2,REL_usb2.csv,2996,0,0,30.2,Dhruv,home,blue box large,none,0,0,,2026-12-14 22:48:15
+REL_usb3,REL_usb3.csv,2999,0,0,30.2,Dhruv,home,blue box large,none,0,0,,2026-12-14 22:49:08
+REL_still,REL_still.csv,719996,0,0,7200.2,Dhruv,home,blue box large,none,0,0,,2026-12-14 22:55:04
