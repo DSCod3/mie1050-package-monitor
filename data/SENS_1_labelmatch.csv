@@ -1,0 +1,23 @@
+line,board_time_ms,typed_raw,typed,fix,events,decision
+1,5356681,bright lights,bright lights,,,"no event in its window, not used"
+2,5373141,bright lights,bright lights,,,"no event in its window, not used"
+3,5390941,bright lights,bright lights,,,"no event in its window, not used"
+4,5406562,bright lights,bright lights,,,"no event in its window, not used"
+5,5427711,bright lights,bright lights,,,"no event in its window, not used"
+6,5464962,bright flash,bright flash,,,"no event in its window, not used"
+7,5484941,bright flash,bright flash,,,"no event in its window, not used"
+8,5505151,bright flash,bright flash,,,"no event in its window, not used"
+9,5527981,bright flash,bright flash,,,"no event in its window, not used"
+10,5551962,bright flash,bright flash,,,"no event in its window, not used"
+11,5593981,knock,knock,,1,event 1
+12,5606091,kock,kock,,,"not a known label, ignored"
+13,5608141,kock,kock,,,"not a known label, ignored"
+14,5612171,knock,knock,,2,event 2
+15,5623081,knock,knock,,3,event 3
+16,5634341,knock,knock,,4,event 4
+17,5644962,knock,knock,,5,event 5
+18,5655341,knock,knock,,6,event 6
+19,5665241,knock,knock,,7,event 7
+20,5675621,knock,knock,,8,event 8
+21,5686562,knock,knock,,9,event 9
+22,5697562,knock,knock,,10,event 10
