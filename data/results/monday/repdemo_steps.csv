@@ -1,0 +1,8 @@
+step,truth,n,rules_ok,model_ok
+carry,NORMAL,6,6,6
+tilt,TILT,6,6,6
+slam,ROUGH,6,0,0
+peek,PEEK,6,0,6
+open,OPEN,6,6,6
+drop20,DROP,6,6,6
+tipside,TIP,4,4,4

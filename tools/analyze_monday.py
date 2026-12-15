@@ -335,8 +335,15 @@ def part_sens(data, out, S):
     res = []
     f = events(data, "SENS_1")
     if f is not None and len(f):
-        t = alerts_table(f); t.to_csv(out / "sens1.csv", index=False); res.append(t.to_string(index=False))
-        S.append("**Sensitivity, lid closed (SENS_1).** " + " | ".join(f"{r.stimulus}: {r.events} events, {r.rules_alerts} rule alerts" for r in t.itertuples()) + ".")
+        t = alerts_table(f)
+        lab = labels(data, "SENS_1"); lab = lab[lab.word.isin(F.CLASS.keys()) & (lab.word != "x")]
+        typed = (lab.word + " " + lab.note).str.strip().value_counts()
+        for stim, n in typed.items():          # a stimulus the detector never reacted to has no event row: list it with zeros
+            if stim not in set(t.stimulus):
+                t = pd.concat([t, pd.DataFrame([dict(stimulus=stim, events=0, rules_alerts=0, model_alerts=0 if MODEL is not None else np.nan, rules_calls="no event detected")])], ignore_index=True)
+        t.insert(1, "applied", t.stimulus.map(typed).fillna(0).astype(int))
+        t.to_csv(out / "sens1.csv", index=False); res.append(t.to_string(index=False))
+        S.append("**Sensitivity, lid closed (SENS_1).** " + " | ".join(f"{r.stimulus}: applied {r.applied} times, {r.events} events detected, {r.rules_alerts} rule alerts" for r in t.itertuples()) + ".")
     f = events(data, "SENS_surface")
     if f is not None and len(f):
         L = f[f.label.isin(["setdown", "drop20"])].copy(); L["surface"] = L.note.str.split().str[0]
