@@ -1,0 +1,4 @@
+stimulus,applied,events,rules_alerts,model_alerts,rules_calls
+knock,10,10,0,0,NORMAL 10
+bright lights,5,0,0,0,no event detected
+bright flash,5,0,0,0,no event detected
