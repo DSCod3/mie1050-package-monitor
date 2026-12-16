@@ -157,7 +157,7 @@ def fig_calibration():
     l = pd.read_csv(RES / "light.csv"); o = l[(l.condition == "open") & (l.lux > 0)]; cl = pd.read_csv(RES / "light_closed.csv"); a = ax[0, 2]
     a.semilogx(o.lux, o.counts, "o", color=RED, ms=4, label="lid off")
     a.axhline(cl["max"].max(), color=GREY, ls="--", lw=0.8, label=f"lid on (max {cl['max'].max()})")
-    a.set_xlabel("phone meter (lux)"); a.set_ylabel("light sensor (counts)"); a.legend(loc="lower right", bbox_to_anchor=(1.02, 0.08)); a.set_title("(c) Light")
+    a.set_xlabel("phone meter (lux)"); a.set_ylabel("light sensor (counts)"); a.legend(loc="upper left"); a.set_title("(c) Light")
     # (d), (e) BME680
     e = pd.read_csv(RES / "env.csv"); k, b = np.polyfit(e.ref_T, e.bme_T, 1); a = ax[1, 0]
     a.plot(e.ref_T, e.bme_T, "o", color=BLUE, ms=4); lo, hi = 4, 27
