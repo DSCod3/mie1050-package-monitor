@@ -442,7 +442,7 @@ def part_rel(data, out, S):
         S.append(f"**Walk in a backpack (REL_walk).** {len(f)} events detected, rule calls: " + ", ".join(f"{k} {v}" for k, v in calls.items()) + ".")
     rows = []
     for p in sorted(data.glob("REL_usb*.csv")):
-        if p.stem.endswith(("_events", "_env", "_features")):
+        if not re.fullmatch(r"REL_usb\d+", p.stem):
             continue
         d = F.load(p); dt = d.dt_us.iloc[1:]
         first = d[d.t < 2.0]
@@ -456,42 +456,73 @@ def part_rel(data, out, S):
 
 
 def part_ba(data, out, S):
-    res = []
-    rows = []
-    for p in sorted(data.glob("BA_light_*.csv")):
-        if p.stem.endswith(("_events", "_env", "_features")):
+    """Before and after: room-light calibration (BA_light_roomN) and the lid clips (BA_latch_off, BA_latch_on)."""
+    res, rows, side_rows = [], [], []
+    for p in sorted(data.glob("BA_light_room*.csv")):
+        name = p.stem
+        if not re.fullmatch(r"BA_light_room\d+", name):
             continue
-        f = events(data, p.stem)
+        f = events(data, name)
         if f is None or f.empty:
             continue
+        lab = labels(data, name)
         L = f[f.label.isin(["peek", "open"])].copy()
+        L["side"] = L.note.str.extract(r"(toward|away)", expand=False).fillna("")
+        sp = data / f"{name}_sides.csv"            # sides typed after the session (inferred, with the reason in the file)
+        if sp.exists():
+            sd = pd.read_csv(sp).set_index("board_end_ms").side
+            L.loc[L.board_end_ms.isin(sd.index), "side"] = L.board_end_ms.map(sd)
         cal = L[L.note.str.startswith("cal")]; test = L[~L.note.str.startswith("cal")]
         pk, op = cal[cal.label == "peek"].light_rise, cal[cal.label == "open"].light_rise
-        if test.empty:
-            continue
         line_new = float(np.sqrt(max(pk.iloc[0], 1) * max(op.iloc[0], 1))) if len(pk) and len(op) else np.nan
-        truth = test.label.str.upper()
+        typed = lab[lab.word.isin(["peek", "open"]) & ~lab.note.str.startswith("cal")]      # what was done, detected or not
+        typed_side = typed.note.str.extract(r"(toward|away)", expand=False).fillna("")
         old = np.where(test.light_rise > 300, "OPEN", "PEEK")
         new = np.where(test.light_rise > line_new, "OPEN", "PEEK") if not np.isnan(line_new) else old
-        rows.append(dict(room=p.stem.replace("BA_light_", ""), n=len(test), peek_rise=f"{test[test.label == 'peek'].light_rise.min():.0f}-{test[test.label == 'peek'].light_rise.max():.0f}",
-                         open_rise=f"{test[test.label == 'open'].light_rise.min():.0f}-{test[test.label == 'open'].light_rise.max():.0f}",
-                         line_old=300, line_new=round(line_new), old_ok=int((old == truth).sum()), new_ok=int((new == truth).sum())))
+        test = test.assign(truth=test.label.str.upper(), old=old, new=new)
+        room = name.replace("BA_light_", "")
+        rows.append(dict(room=room, done=len(typed), detected=len(test), cal_peek=round(pk.iloc[0]) if len(pk) else np.nan,
+                         cal_open=round(op.iloc[0]) if len(op) else np.nan, line_old=300, line_new=round(line_new),
+                         old_ok=int((test.old == test.truth).sum()), new_ok=int((test.new == test.truth).sum())))
+        for (lb, sdn), g in test.groupby(["label", "side"]):
+            n_done = int(((typed.word == lb) & (typed_side == sdn)).sum()) if sdn else int((typed.word == lb).sum())
+            side_rows.append(dict(room=room, action=lb, side=sdn or "-", done=max(n_done, len(g)), detected=len(g),
+                                  rise_min=round(g.light_rise.min()), rise_max=round(g.light_rise.max()),
+                                  old_ok=int((g.old == g.truth).sum()), new_ok=int((g.new == g.truth).sum())))
+        for sdn in typed_side[typed.word == "peek"].unique():       # actions done with no event at all
+            if sdn and not ((test.label == "peek") & (test.side == sdn)).any():
+                w = raw(data, name); n_done = int(((typed.word == "peek") & (typed_side == sdn)).sum())
+                mx = []
+                prev = 0
+                for _, r in lab.iterrows():
+                    if r.word == "peek" and sdn in r.note:
+                        seg = w[(w.time_ms > prev) & (w.time_ms <= r.board_time_ms)]
+                        mx.append(seg.light.max() - seg.light.quantile(0.1))
+                    prev = r.board_time_ms
+                side_rows.append(dict(room=room, action="peek", side=sdn, done=n_done, detected=0, rise_min=round(min(mx)), rise_max=round(max(mx)),
+                                      old_ok=0, new_ok=0))
     if rows:
         t = pd.DataFrame(rows); t.to_csv(out / "ba_light.csv", index=False); res.append(t.to_string(index=False))
-        S.append(f"**Room-light calibration (before and after).** Peek or open called right with the fixed 300-count line: {t.old_ok.sum()} of {t.n.sum()}. "
-                 f"With each room's own line (geometric mean of one reference peek and one reference opening): {t.new_ok.sum()} of {t.n.sum()}.")
+        ts = pd.DataFrame(side_rows); ts.to_csv(out / "ba_light_sides.csv", index=False); res.append(ts.to_string(index=False))
+        done, det = int(t.done.sum()), int(t.detected.sum())
+        S.append(f"**Room-light calibration (before and after).** {done} peeks and openings done in {len(t)} rooms, {det} detected as events. "
+                 f"Peek or open called right with the fixed 300-count line: {t.old_ok.sum()} of {done}. "
+                 f"With each room's own line (geometric mean of one reference peek and one reference opening): {t.new_ok.sum()} of {done}. "
+                 + " | ".join(f"{r.room} {r.action} {r.side}: {r.detected} of {r.done} detected, rise {r.rise_min} to {r.rise_max} counts" for r in ts.itertuples()) + ".")
     rows = []
     for name in ("BA_latch_off", "BA_latch_on"):
         f = events(data, name)
         if f is None or f.empty:
             continue
-        D = f[f.label == "drop20"]
-        rows.append(dict(latch=name.split("_")[-1], drops=len(D), light_rise_over_25=int((D.light_rise >= 25).sum()),
-                         light_rise_over_300=int((D.light_rise > 300).sum()), max_rise=round(D.light_rise.max(), 0)))
+        D = f[f.freefall_s >= 0.1]                 # every drop, labelled or not (a lid pop can end the event after the label was typed)
+        rows.append(dict(latch=name.split("_")[-1], drops=len(D), labelled=int((f.label == "drop20").sum()),
+                         freefall_s=round(D.freefall_s.mean(), 3), peak_g=round(D.peak_g.mean(), 2), peak_g_sd=round(D.peak_g.std(), 2),
+                         light_in=int((D.light_rise >= 25).sum()), open_level=int((D.light_rise > 300).sum()), max_rise=round(D.light_rise.max(), 0)))
     if rows:
         t = pd.DataFrame(rows); t.to_csv(out / "ba_latch.csv", index=False); res.append(t.to_string(index=False))
-        S.append("**Lid latch (before and after).** " + " | ".join(f"latch {r.latch}: {r.light_rise_over_25} of {r.drops} drops let light in (rise of 25 counts or more), "
-                                                                  f"{r.light_rise_over_300} reached the OPEN level" for r in t.itertuples()) + ".")
+        S.append("**Lid clips (before and after), same floor and height.** " + " | ".join(
+            f"clips {r.latch}: {r.light_in} of {r.drops} drops let light in (rise of 25 counts or more), {r.open_level} reached the OPEN level, "
+            f"impacts {r.peak_g} g (SD {r.peak_g_sd})" for r in t.itertuples()) + ".")
     return "\n\n".join(res) if res else "BA_ recordings missing"
 
 

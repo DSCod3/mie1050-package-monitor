@@ -1,0 +1,15 @@
+line,board_time_ms,typed_raw,typed,fix,events,decision
+1,220541,peek cal,peek cal,,1,event 1
+2,240151,open cal,open cal,,2,event 2
+3,257362,peek,peek,,"3,4,5,6",event 4
+4,274541,open,open,,7,event 7
+5,290081,peek,peek,,"8,9",event 9
+6,305681,open,open,,10,event 10
+7,320481,peek,peek,,"11,12",event 12
+8,339981,open,open,,"13,14,15",event 15
+9,356291,peek,peek,,"16,17",event 17
+10,381762,open,open,,"18,19",event 19
+11,395562,peek,peek,,"20,21",event 21
+12,412481,open,open,,"22,23,24",event 23
+13,429311,peek,peek,,25,event 25
+14,450641,open,open,,"26,27",event 27

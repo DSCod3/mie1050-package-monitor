@@ -4,7 +4,7 @@
 Every number below comes from tools/analyze_monday.py. Tables are in this folder.
 
 
-**Sample timing.** 10 recordings, 1,031,591 samples, 172 min. Mean period 10000.0 us (rate 100.00 Hz), worst 10,006 us, 0 late rows (period over 15 ms).
+**timing: failed** (ValueError: Usecols do not match columns, columns expected but not found: ['dt_us', 'time_ms'])
 
 **Accelerometer (six faces).** x: offset +1 mg, scale 0.982 (-1.8%), y: offset -32 mg, scale 1.007 (+0.7%), z: offset +4 mg, scale 1.020 (+2.0%). Rest noise 3.7 mg (SD per axis, mean of the faces). Magnitude at rest 0.976 to 1.040 g before correction.
 
@@ -20,6 +20,12 @@ Every number below comes from tools/analyze_monday.py. Tables are in this folder
 
 **Sensitivity, lid closed (SENS_1).** knock: applied 10 times, 10 events detected, 0 rule alerts | bright lights: applied 5 times, 0 events detected, 0 rule alerts | bright flash: applied 5 times, 0 events detected, 0 rule alerts.
 
+**Environment stimuli (SENS_env).** hand: -0.0 C, +0.6 RH points, gas resistance down 4% | breath: +1.5 C, +44.1 RH points, gas resistance down 69% | wipe: +0.2 C, +12.2 RH points, gas resistance down 94%.
+
 **Reliability, untouched box (REL_still).** 120 min: 0 events detected, 0.0 rule alerts per hour, 0.0 model alerts per hour. Sample rate 100.00 Hz with 0 late rows in 719996 samples. Resting acceleration 1.024 g with 2.9 mg noise (SD). Light 1 to 2 counts with the lid closed.
 
 **Start-up after a USB replug (3 times).** Rate 100.0 to 100.0 Hz, 0 late rows, rest level 1.019 to 1.021 g in the first 2 s.
+
+**Room-light calibration (before and after).** 25 peeks and openings done in 2 rooms, 21 detected as events. Peek or open called right with the fixed 300-count line: 12 of 25. With each room's own line (geometric mean of one reference peek and one reference opening): 20 of 25. room1 open -: 6 of 6 detected, rise 1380 to 1410 counts | room1 peek away: 3 of 3 detected, rise 165 to 433 counts | room1 peek toward: 3 of 3 detected, rise 1202 to 1317 counts | room2 open -: 5 of 5 detected, rise 859 to 862 counts | room2 peek toward: 4 of 4 detected, rise 616 to 675 counts | room2 peek away: 0 of 4 detected, rise 3 to 11 counts.
+
+**Lid clips (before and after), same floor and height.** clips off: 2 of 11 drops let light in (rise of 25 counts or more), 2 reached the OPEN level, impacts 5.69 g (SD 1.36) | clips on: 0 of 11 drops let light in (rise of 25 counts or more), 0 reached the OPEN level, impacts 6.12 g (SD 2.32).
