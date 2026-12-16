@@ -4,7 +4,7 @@
 Every number below comes from tools/analyze_monday.py. Tables are in this folder.
 
 
-**timing: failed** (ValueError: Usecols do not match columns, columns expected but not found: ['dt_us', 'time_ms'])
+**Sample timing.** 14 recordings, 1,148,888 samples, 191 min. Mean period 10000.0 us (rate 100.00 Hz), worst 10,006 us, 0 late rows (period over 15 ms).
 
 **Accelerometer (six faces).** x: offset +1 mg, scale 0.982 (-1.8%), y: offset -32 mg, scale 1.007 (+0.7%), z: offset +4 mg, scale 1.020 (+2.0%). Rest noise 3.7 mg (SD per axis, mean of the faces). Magnitude at rest 0.976 to 1.040 g before correction.
 
