@@ -1,0 +1,18 @@
+line,board_time_ms,typed_raw,typed,fix,events,decision
+1,32381,x,x,,1,x: 1 event(s) discarded
+2,50371,x,x,,2,x: 1 event(s) discarded
+3,66441,peek cal,peek cal,,3,event 3
+4,84081,open cal,open cal,,"4,5","event 4 (moved from event 5, which cannot be a open)"
+5,113607,peek toward,peek toward,,6,event 6
+6,131191,peek away,peek away,,,"no event in its window, not used"
+7,146762,peek toward,peek toward,,7,event 7
+8,162381,peek away,peek away,,,"no event in its window, not used"
+9,178891,peek toward,peek toward,,8,event 8
+10,196571,peek away,peek away,,,"no event in its window, not used"
+11,266651,peek toward,peek toward,,"9,10",event 10
+12,282191,peek away,peek away,,,"no event in its window, not used"
+13,298562,open,open,,11,event 11
+14,316511,open,open,,12,event 12
+15,334251,open,open,,13,event 13
+16,354962,open,open,,14,event 14
+17,370162,open,open,,15,event 15

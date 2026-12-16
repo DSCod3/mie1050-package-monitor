@@ -1,0 +1,12 @@
+line,board_time_ms,typed_raw,typed,fix,events,decision
+1,891941,drop20,drop20,,"1,2",event 2
+2,922571,drop20,drop20,,"3,4",event 4
+3,939151,drop20,drop20,,"5,6",event 6
+4,984351,drop20,drop20,,"7,8",event 8
+5,1012141,drop20,drop20,,"9,10",event 10
+6,1039371,drop20,drop20,,"11,12",event 12
+7,1057181,drop20,drop20,,"13,14",event 14
+8,1072662,drop20,drop20,,"15,16",event 16
+9,1088141,drop20,drop20,,"17,18",event 18
+10,1105362,drop20,drop20,,"19,20",event 20
+11,1123141,drop20,drop20,,"21,22",event 22

@@ -1,0 +1,12 @@
+line,board_time_ms,typed_raw,typed,fix,events,decision
+1,573791,drop20,drop20,,"1,2",event 2
+2,587791,drop20,drop20,,"3,4",event 4
+3,605362,drop20,drop20,,"5,6",event 6 [lid lifted: light +586 during a drop20]
+4,622911,drop20,drop20,,7,event 7
+5,669531,drop20,drop20,,"8,9",event 9
+6,695121,drop20,drop20,,10,event 10
+7,719221,drop20,drop20,,"11,12",event 12
+8,736181,drop20,drop20,,"13,14",event 14
+9,753101,drop20,drop20,,"15,16",event 16
+10,769911,drop20,drop20,,17,"no event of its window can be a drop20 (event 17: free fall 0.0 s, tilt 6.9 deg, light +0.0), not used"
+11,790681,drop20,drop20,,"18,19,20",event 20
