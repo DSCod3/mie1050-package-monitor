@@ -123,7 +123,7 @@ def part_timing(data, out, S):
     rows = []
     for p in sorted(data.glob("*.csv")):
         n = p.stem
-        if not re.match(r"(CAL|REP|SENS|BA|REL)_", n) or n.endswith(("_events", "_env", "_features", "_fixes", "_labelmatch", "_sides")):
+        if not re.match(r"(CAL|REP|SENS|BA|REL)_", n) or "dt_us" not in pd.read_csv(p, nrows=0).columns:      # raw recordings only (CAL_env and SENS_env are recordings too)
             continue
         d = pd.read_csv(p, usecols=["time_ms", "dt_us"])
         dt = d.dt_us.iloc[1:]
