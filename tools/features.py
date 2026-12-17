@@ -21,7 +21,7 @@ Detector (per sample, 100 Hz)
     angle(a, rest gravity) > TILT_THR (tipped, even if done slowly)   or
     |light - light0| > LIGHT_THR      (lid off, light leak, shadow)
   where g0 and light0 are the running rest levels learned while idle.
-  Settling (lab notebook entry 8): the closed-box light level depends on where the box rests, so
+  Settling: the closed-box light level depends on where the box rests, so
   after the box is set down in a new place |light - light0| can stay above LIGHT_THR for good and
   the detector would never go quiet. So when the box has SETTLED (accel quiet, not tilted, light
   within SETTLE_LIGHT counts and orientation steady) for SETTLE_S, light0 is re-learned and the
@@ -76,7 +76,7 @@ ACC_THR = 0.06        # g away from rest
 LIGHT_THR = 25        # counts away from rest (sealed-box noise is about 2)
 TILT_THR = 20.0       # degrees away from the rest orientation (catches slow tips where |a| stays near 1 g)
 ARM_S = 2.0           # still time needed before the detector starts
-MERGE_S = 2.0         # active stretches closer than this are one event (1.0 until Dec 6, notebook entry 10)
+MERGE_S = 2.0         # active stretches closer than this are one event
 END_QUIET_S = 1.0     # quiet time that ends an event
 MIN_EVENT_S = 0.05
 SETTLE_S = 3.0        # settled time that re-learns light0 when the box was moved or tilted in the event

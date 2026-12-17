@@ -1,6 +1,6 @@
 # cad
 
-Draft C of the package box, built around the existing board tray (`Case_V2.step`). The files here are the large variant (110 mm payload bay), which is the one being printed.
+Draft C of the package box, built around the existing board tray (`Case_V2.step`). The files here are the large variant (110 mm payload bay), which is the printed version.
 
 | File | What it is |
 |---|---|
@@ -31,7 +31,7 @@ Regenerate (third argument is the payload bay length, 70 for the standard box):
 - Lead-in chamfers: 0.5 mm on the tongue tip, 0.4 mm on the lip tip.
 - Lid lip clearance 0.30 mm per side. Tongue clearance 0.30 mm per side.
 
-## Assumptions to measure before printing
+## Design assumptions
 
 - `H_WALL = 32` mm of height above the board plane. The tallest part on the board needs 8 mm clear.
 - `SONAR_PROT = 3` mm of room for the ultrasonic board beyond the tray's outer +Y face. Keep 0.5 mm spare.

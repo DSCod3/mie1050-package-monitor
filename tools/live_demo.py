@@ -16,8 +16,7 @@ Usage
   python tools/live_demo.py --check data/S2_camilo_blue.csv               # test: streaming detector == features.py
 Then open http://localhost:8000 in the browser (F11 for full screen).
 
-The tree is trained at start-up on --train (default: S1 blue + S2 blue, the candidate tree in the lab
-notebook) and printed, so you can check it uses light_rise for OPEN.
+The tree is trained at start-up on --train (default: S1 blue + S2 blue) and printed, to check that it uses light_rise for OPEN.
 In replay mode the label typed during the recording is shown next to each decision.
 
 Two layers (Dec 7, after the first test with the board showed the event label came too late):
@@ -824,7 +823,7 @@ def main():
     print(f"Tree trained on {len(ftab)} events from {', '.join(Path(p).name for p in a.train)}:")
     print(export_text(clf, feature_names=FUSION, decimals=3))
     if "light_rise" not in [FUSION[i] for i in clf.tree_.feature if i >= 0]:
-        print("WARNING: this tree does not use light_rise. It may find OPEN by 'no motion' (lab notebook entry 11).")
+        print("WARNING: this tree does not use light_rise. It may find OPEN by 'no motion'.")
 
     a.fine_obj = None
     if a.fine:

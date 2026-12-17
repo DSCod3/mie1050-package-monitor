@@ -5,8 +5,8 @@ MIE1050 project - calibration and test analysis for the Monday Dec 14 session (G
   python tools/analyze_monday.py                     # reads data/, writes data/results/monday/
   python tools/analyze_monday.py --data data --out data/results/monday
 
-The recordings and labels are listed in docs/MONDAY_SESSION.md. Every part is optional: a recording
-that is missing is reported and skipped, so this can be run while the session is still going.
+Reads the CAL_, REP_, REL_, SENS_ and BA_ recordings in data/. Every part is optional: a recording
+that is missing is reported and skipped.
 
 Writes, per part, a CSV table and (where useful) one PNG figure, plus summary.md with every number
 the report quotes. Figures use Liberation Sans (Arial metrics) to match the report.

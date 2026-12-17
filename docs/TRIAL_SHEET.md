@@ -4,13 +4,13 @@ Group 9, MIE1050 project. Print this page or keep it open beside the laptop.
 
 ## Rules for every event
 
-1. **One base for everything:** the mat (laptop sleeve) on the table, right under the height marks on the wall. The box rests on the base before and after every event, always facing the same way, so it is never turned or carried back between events. Only `stairs` leaves the base (lab notebook, entry 8).
+1. **One base for everything:** the mat (laptop sleeve) on the table, right under the height marks on the wall. The box rests on the base before and after every event, always facing the same way, so it is never turned or carried back between events. Only `stairs` leaves the base.
 2. The box is sealed, on the base, and still for 3 s before the event starts.
 3. Do one event only.
 4. Put the box down on the base and wait 3 s without touching it (the detector needs 3 s still to learn the new light level).
 5. The person at the laptop types the label and presses ENTER. Type `x` instead if the event went wrong, then repeat it.
 6. After any OPEN event, check that the lid is fully seated before the next event.
-7. Keep one elastic band around the box and over the lid for every event, and the board LED covered with black tape. The band is **not** part of an OPEN event (lab notebook, entries 6 and 7). For `open` and `openquiet`:
+7. Keep one elastic band around the box and over the lid for every event, and the board LED covered with black tape. The band is **not** part of an OPEN event. For `open` and `openquiet`:
    1. Take the band off calmly, set the box down, wait about 3 s, type `band`.
    2. The event: take the lid off without moving the box, about 3 s off, put it back. Wait about 3 s, type `open` (or `openquiet`).
    3. Put the band back on calmly, set the box down, wait about 3 s, type `band`.

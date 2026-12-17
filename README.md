@@ -1,47 +1,69 @@
-# MIE1050 project: package handling monitor
+# PARCEL: package handling monitor
 
-Group 9, Camilo Upegui and Dhruv Sharma. Demo Wed Dec 9, report due Dec 16.
+MIE1050 Design of Intelligent Sensor Networks, Fall 2026, University of Toronto.
+Group 9: Camilo Upegui and Dhruv Sharma.
 
-The course sensor board sits in a printed box with a payload bay. It watches how the box is handled and decides ACCEPT or INSPECT, with a reason: DROPPED (with estimated height), TIPPED or OPENED. Two sensor types are fused: accelerometer and light. The on-board microphone was found dead on Nov 29 and is out of the classifier.
+The course sensor board (ESP32-S3) sits in a 3D-printed box next to a payload bay. A laptop program cuts the sensor stream into handling events, names each one, and turns the package verdict from **ACCEPT** to **INSPECT** with the reason and the time. It also shows live states for the lid, the contents and the environment.
 
-## Where things are
-
-| Folder | Contents | Status |
+| Output | Classes | Sensors |
 |---|---|---|
-| `firmware/package_logger/` | Raw logger, 100 Hz, for data collection | Runs on the board (100.0 Hz, 0 late rows). Keys `c` and `m` added Nov 29, not yet run |
-| `firmware/package_monitor/` | Detector, features, tree and decision on the board | Not started. Needs session 1 data first |
-| `tools/capture.py` | Records the serial stream and the typed labels | Used for the Nov 29 bench checks |
-| `tools/features.py` | Detects events, extracts features, matches labels | Tested on BENCH_2 and synthetic tip and drop data |
-| `tools/quicklook.py` | Plots one recording, prints rate and baselines | Tested on a synthetic recording |
-| `docs/TRIAL_SHEET.md` | Event list and the order for each session | Ready |
-| `docs/CALIBRATION.md` | Five checks and a results table | Ready |
-| `docs/HANDOFF.md` | What Camilo needs for the week of Nov 29 | Ready |
-| `cad/` | Box body and lid (STEP, STL, drawing, generator script) | Draft C, large variant. Not printed or fit-checked yet |
-| `data/` | Recordings | Empty |
+| Handling event | NORMAL, DROP (with height), TOSS, ROUGH, TIP, TILT, OPEN, PEEK | Accelerometer (BMA400, 100 Hz) and light (photoresistor, 10 Hz) |
+| Contents | SECURE, SHIFTED, EMPTY | Ultrasonic range sensor (5 Hz) |
+| Environment | OK, HOT, COLD, HUMID, AIR | BME680 (1 Hz) |
 
-## Quick start
+The on-board microphone reads a fixed 0.50 V and is not used.
+
+## Results in brief
+
+- Hand thresholds raise an alert about 0.25 s after an event starts. An extra-trees model (300 trees, 15 features, 284 labelled events) names the finished event.
+- On an operator the model never trained on, 82% of 73 events were named correctly. In a new room, 85% of 40 demo steps were named correctly.
+- Every accuracy figure is held out: one session or one operator is left out at a time and predicted by a model trained on the rest.
+
+The full method, calibration and test results are in the final report.
+
+## Repository layout
+
+| Folder | Contents |
+|---|---|
+| `firmware/package_logger/` | Arduino sketch for the board. Streams the accelerometer and light at a fixed 100 Hz, and the ultrasonic and BME680 every 200 ms, over USB serial |
+| `tools/` | Python: recording, event detection, features, models, live demo page, analysis and report figures (table below) |
+| `data/` | Every recording with its typed labels and feature tables, plus `results/` with the analysis outputs (see `data/README.md`) |
+| `cad/` | Box body, lid, payload parts (STEP and STL), dimensioned drawing and the CadQuery scripts that generate them (see `cad/README.md`) |
+| `docs/TRIAL_SHEET.md` | The event list and protocol followed in every labelled session |
+| `docs/report/` | Figures used in the report |
+
+| Script | What it does |
+|---|---|
+| `tools/capture.py` | Records the serial stream and the labels typed after each event |
+| `tools/quicklook.py` | Plots one recording and prints the sample rate and rest levels |
+| `tools/features.py` | Detects events and computes the 15 features per event |
+| `tools/train_tree.py`, `tools/compare_models.py` | Four-class tree and the comparison of hand rules against learned models |
+| `tools/train_fine.py` | Eight-class models, held-out tests and the saved extra-trees model |
+| `tools/live_demo.py` + `live_demo.html` | Live page in the browser: streaming detector, alerts, live states and the verdict |
+| `tools/analyze_monday.py` | Calibration, repeatability, reliability, sensitivity and before-and-after results |
+| `tools/report_figures.py` | Report figures and the alert-latency table |
+| `tools/export_model.py` | Exports a depth-3 tree to a C header |
+
+## Running it
 
     pip install -r requirements.txt
 
-1. Arduino IDE: open `firmware/package_logger/package_logger.ino`, board "ESP32S3 Dev Module", install the SparkFun BMA400, Adafruit ADS1X15, Adafruit ST7735 and ST7789, and Adafruit GFX libraries. Upload.
-2. Serial Monitor at 115200. Check the `#` start-up lines, then press `b` and read the worst-case period.
-3. Close the Serial Monitor. Record:
+1. **Board.** Open `firmware/package_logger/package_logger.ino` in the Arduino IDE (board: ESP32S3 Dev Module). Install the SparkFun BMA400, Adafruit ADS1X15, Adafruit BME680, Adafruit ST7735 and ST7789, and Adafruit GFX libraries, then upload.
+2. **Live demo.** With the board on USB:
 
-       python tools/capture.py --port COM3 --test BENCH_dhruv --operator Dhruv --room desk --seconds 60
-       python tools/quicklook.py data/BENCH_dhruv.csv
+       python tools/live_demo.py --port COM3 --fine
 
-## Signal chain
+   then open http://localhost:8000. Without the board, replay a recording:
 
-    accelerometer 100 Hz, +/-16 g  --\
-    light 10 Hz (median + Kalman)  ---+--> event detector --> 7 features --> depth-3 tree --> ACCEPT / INSPECT + reason
-    (microphone: out, dead on board)       (start 5 sigma,    freefall_s, peak_g, tilt_max_deg, NORMAL / DROP / TIP / OPEN
-                                            stop 2 sigma)     motion_rms_g, duration_s,
-                                                              light_rise, light_fall
+       python tools/live_demo.py --replay data/S4_dhruv_fine.csv --speed 4 --fine
 
-The detector and the tree export are reused from the elevator pattern-recognition assignment. The light filter is reused from the digital-filter assignment.
+3. **Reproduce the results.**
 
-## Rules
+       python tools/features.py data/S3_camilo_fine.csv data/S4_dhruv_fine.csv
+       python tools/train_fine.py data/S1_camilo_blue_all_features.csv data/S2_camilo_blue_features.csv data/S3_camilo_fine_features.csv data/S4_dhruv_fine_features.csv
+       python tools/analyze_monday.py
+       python tools/report_figures.py
 
-- One recording per session name. Never overwrite a file in `data/`.
-- Commit data the day it is recorded.
-- The classifier is frozen on Mon Dec 7. After that, only fixes that the rehearsal forces.
+## License
+
+MIT, see `LICENSE`.
